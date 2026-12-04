@@ -1,0 +1,52 @@
+# Merantau: Jakarta
+
+Game simulasi hidup anak rantau yang baru pindah ke Jakarta. Dibuat dengan **Godot 4.5** (3D, kamera isometrik), untuk Android.
+
+## Download APK
+
+Setiap kali ada push ke `main`, GitHub Actions otomatis membangun APK.
+Download versi terbaru di halaman **Releases → Build terbaru**, atau langsung:
+
+https://github.com/mvnz/merantau-jakarta/releases/download/latest/merantau-jakarta.apk
+
+Buka link itu dari HP Android, lalu izinkan "Install dari sumber tidak dikenal".
+
+## Cara main (versi 0.1)
+
+- **Ketuk tanah** untuk jalan.
+- **Ketuk bangunan atau orang** untuk berinteraksi: Kos Bu Tini (masuk kamar), Bu Tini, Warteg, Bang Jali di Pangkalan Ojol.
+- **Tombol HP** di kanan bawah membuka menu HP.
+- Di kamar kos, ketuk **kasur** untuk tidur. Jam 23:00 hari otomatis selesai.
+
+## Struktur proyek
+
+```
+scenes/Main.tscn          scene induk (kamera, pemain, UI, area aktif)
+scripts/game_state.gd     data global: stat, jam, duit, flag (autoload)
+scripts/main.gd           tap-to-move, pindah area, efek pilihan, siang-malam
+scripts/player.gd         karakter pemain
+scripts/ui.gd             HUD, HP, dialog, rekap harian
+scripts/build.gd          fungsi bantu bikin bangunan/NPC dari bentuk dasar
+scripts/areas/gang.gd     area gang depan kos
+scripts/areas/kamar_kos.gd area kamar kos
+data/dialogs.json         semua dialog dan efek pilihan (edit di sini)
+assets/characters/        taruh model Kenney di sini (lihat README di dalamnya)
+```
+
+## Menambah dialog
+
+Edit `data/dialogs.json`. Efek yang didukung di `effects`:
+`money`, `money_label`, `energy`, `mental`, `relasi`, `karier`, `time` (menit),
+`flag`, `toast`, `end_day`. Pakai `next` untuk lanjut ke dialog lain.
+
+## Menambah area
+
+1. Buat script baru di `scripts/areas/` (contoh: salin `kamar_kos.gd`).
+2. Daftarkan di `AREAS` pada `scripts/main.gd`.
+3. Tambahkan pintu (`interact`) dan tangani id-nya di `interact()`.
+
+## Menjalankan di komputer
+
+Buka folder ini di Godot 4.5, lalu tekan F5. Klik mouse dianggap sebagai ketukan.
+
+Aset 3D: [Kenney](https://kenney.nl) (CC0).

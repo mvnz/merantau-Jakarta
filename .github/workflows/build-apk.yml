@@ -1,0 +1,92 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.5"
+  GODOT_RELEASE: "stable"
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Godot dan export templates
+        run: |
+          V="${GODOT_VERSION}-${GODOT_RELEASE}"
+          BASE="https://github.com/godotengine/godot/releases/download/${V}"
+          wget -q "${BASE}/Godot_v${V}_linux.x86_64.zip"
+          wget -q "${BASE}/Godot_v${V}_export_templates.tpz"
+          unzip -q "Godot_v${V}_linux.x86_64.zip"
+          mv "Godot_v${V}_linux.x86_64" "$HOME/godot"
+          chmod +x "$HOME/godot"
+          TPL="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
+          mkdir -p "$TPL" tpl
+          unzip -q "Godot_v${V}_export_templates.tpz" -d tpl
+          mv tpl/templates/* "$TPL/"
+          rm -rf tpl ./*.zip ./*.tpz
+
+      - name: Siapkan Android SDK dan keystore debug
+        run: |
+          keytool -genkeypair -keystore "$HOME/debug.keystore" -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p "$HOME/.config/godot"
+          for f in editor_settings-4.tres "editor_settings-${GODOT_VERSION}.tres"; do
+          cat > "$HOME/.config/godot/$f" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_SDK_ROOT}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          done
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Impor aset
+        run: timeout 600 "$HOME/godot" --headless --import 2>&1 | tail -n 40
+
+      - name: Tes alur game (tanpa layar)
+        run: |
+          timeout 120 "$HOME/godot" --headless -- --smoke 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Assertion failed" smoke.log; then exit 1; fi
+          grep -q "SMOKE OK" smoke.log
+
+      - name: Ekspor APK
+        run: |
+          mkdir -p build
+          "$HOME/godot" --headless --export-debug "Android" build/merantau-jakarta.apk 2>&1 | tee export.log
+          test -f build/merantau-jakarta.apk
+          ls -lh build/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merantau-jakarta-apk
+          path: build/merantau-jakarta.apk
+
+      - name: Terbitkan sebagai rilis "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/merantau-jakarta.apk \
+            --title "Build terbaru" --prerelease --target "$GITHUB_SHA" \
+            --notes "APK debug otomatis dari commit ${GITHUB_SHA::7}. Download merantau-jakarta.apk di bawah, lalu install di HP Android."
