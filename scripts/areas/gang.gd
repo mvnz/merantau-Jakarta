@@ -4,6 +4,7 @@ extends Node3D
 const B = preload("res://scripts/build.gd")
 
 var bg_color := Color("9fc7e0")
+var cam_size := 11.0
 
 
 func _ready() -> void:
@@ -16,7 +17,7 @@ func _ready() -> void:
 	B.box(self, Vector3(46, 0.04, 1.2), Vector3(0, 0.02, 7.1), Color("b9b3a6"), false)
 
 	# Kos Bu Tini (ketuk bangunannya buat masuk)
-	B.box(self, Vector3(7, 4, 5), Vector3(-9, 2, -6), Color("e8a27c"), true, "pintu_kos", Vector3(-9, 0, -2.8))
+	B.box(self, Vector3(7, 4, 5), Vector3(-9, 2, -6), Color("e8a27c"), true, "pintu_kos", Vector3(-9, 0, -2.8), "Masuk kos")
 	B.box(self, Vector3(7.6, 0.5, 5.6), Vector3(-9, 4.25, -6), Color("b5523b"), false)
 	B.box(self, Vector3(1.2, 2.2, 0.1), Vector3(-9, 1.1, -3.45), Color("7a4a35"), false)
 	B.box(self, Vector3(1.2, 1.0, 0.1), Vector3(-11, 2.2, -3.45), Color("cfe3ea"), false)
@@ -24,7 +25,7 @@ func _ready() -> void:
 	B.label(self, "KOS BU TINI", Vector3(-9, 3.4, -3.3), 48, Color("fce9c8"))
 
 	# Warteg Bahari
-	B.box(self, Vector3(7, 3.2, 4), Vector3(5, 1.6, -6.5), Color("f2c14e"), true, "warteg", Vector3(5, 0, -3.8))
+	B.box(self, Vector3(7, 3.2, 4), Vector3(5, 1.6, -6.5), Color("f2c14e"), true, "warteg", Vector3(5.5, 0, -3.8), "Makan di warteg")
 	B.box(self, Vector3(7.4, 0.3, 1.4), Vector3(5, 3.0, -4.2), Color("2f7d6b"), false)
 	B.box(self, Vector3(3, 1.0, 0.1), Vector3(5, 1.4, -4.45), Color("fff3cf"), false)
 	B.label(self, "WARTEG BAHARI", Vector3(5, 3.7, -4.2), 48, Color("fff6da"))

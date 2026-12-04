@@ -3,7 +3,8 @@ extends Node3D
 
 const B = preload("res://scripts/build.gd")
 
-var bg_color := Color("2a2420")
+var bg_color := Color("3a302a")
+var cam_size := 8.0
 
 
 func _ready() -> void:
@@ -20,14 +21,15 @@ func _ready() -> void:
 	B.box(self, Vector3(1.6, 1.0, 0.05), Vector3(-1, 1.8, -3.48), Color("cfe3ea"), false)
 
 	# Perabot
-	B.box(self, Vector3(2.2, 0.5, 3.2), Vector3(-3.2, 0.25, -1.6), Color("6d83b5"), true, "kasur", Vector3(-1.6, 0, -1.2))
+	B.box(self, Vector3(2.2, 0.5, 3.2), Vector3(-3.2, 0.25, -1.6), Color("6d83b5"), true, "kasur", Vector3(-1.6, 0, -1.2), "Tidur")
 	B.box(self, Vector3(1.6, 0.2, 0.8), Vector3(-3.2, 0.6, -2.8), Color("f4efe6"), false)
 	B.box(self, Vector3(1.6, 2.4, 0.8), Vector3(3.2, 1.2, -3.0), Color("7a4a35"))
 	B.box(self, Vector3(1.6, 0.8, 0.9), Vector3(0.6, 0.4, -3.0), Color("a0714c"))
 	B.box(self, Vector3(0.5, 0.3, 0.4), Vector3(0.6, 0.95, -3.0), Color("333333"), false)
 
 	# Pintu keluar
-	B.box(self, Vector3(1.4, 0.06, 1.0), Vector3(3, 0.03, 3), Color("7a4a35"), true, "pintu_kamar", Vector3(3, 0, 2.2))
+	B.box(self, Vector3(1.4, 0.06, 1.0), Vector3(3, 0.03, 3), Color("7a4a35"), false)
+	B.box(self, Vector3(1.4, 0.06, 1.0), Vector3(3, -0.5, 3), Color("7a4a35"), true, "pintu_kamar", Vector3(3, 0, 2.4), "Keluar kamar")
 	B.label(self, "Keluar", Vector3(3, 1.2, 3), 44)
 
 	B.spawn(self, "SpawnPintu", Vector3(3, 0, 1.8))

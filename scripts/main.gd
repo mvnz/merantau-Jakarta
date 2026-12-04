@@ -9,7 +9,12 @@ const AREAS := {
 	"kamar": preload("res://scripts/areas/kamar_kos.gd"),
 }
 const CAM_OFFSET := Vector3(12, 14, 12)
+const INTERACT_RANGE := 1.8
 const DIALOG_FILE := "res://data/dialogs.json"
+
+# Arah layar → arah dunia untuk kamera isometrik
+var cam_forward := Vector3(-1, 0, -1).normalized()
+var cam_right := Vector3(1, 0, -1).normalized()
 
 var world: Node3D
 var player: PlayerScript
@@ -20,6 +25,7 @@ var ui: UIScript
 var marker: MeshInstance3D
 var dialogs: Dictionary = {}
 var area_bg := Color("9fc7e0")
+var nearby: Node = null
 
 
 func _ready() -> void:
@@ -46,24 +52,23 @@ func _ready() -> void:
 	player = PlayerScript.new()
 	player.name = "Player"
 	add_child(player)
-	player.arrived.connect(interact)
 
+	# Cincin penanda benda yang bisa diajak interaksi
 	marker = MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.3
-	cm.bottom_radius = 0.3
-	cm.height = 0.04
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.45
+	tm.outer_radius = 0.6
 	var mm := StandardMaterial3D.new()
 	mm.albedo_color = Color("f28c38")
 	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cm.material = mm
-	marker.mesh = cm
+	tm.material = mm
+	marker.mesh = tm
 	marker.visible = false
 	add_child(marker)
 
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 16.0
+	cam.size = 11.0
 	cam.far = 200.0
 	add_child(cam)
 	cam.position = CAM_OFFSET
@@ -74,6 +79,7 @@ func _ready() -> void:
 	add_child(ui)
 	ui.choice_chosen.connect(_on_choice)
 	ui.sleep_pressed.connect(_on_sleep)
+	ui.action_pressed.connect(_on_action)
 	GameState.day_ended.connect(_on_day_ended)
 
 	go_to("gang", "SpawnStart")
@@ -84,39 +90,50 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	GameState.paused = ui.is_blocking()
+	var blocking := ui.is_blocking()
+	GameState.paused = blocking
+
+	# Gerak: joystick, atau tombol panah di komputer
+	var v: Vector2 = ui.joystick.value
+	var keys := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if keys.length() > v.length():
+		v = keys
+	player.move_dir = Vector3.ZERO if blocking else (cam_right * v.x - cam_forward * v.y)
+
 	var target := player.global_position + CAM_OFFSET
 	cam.global_position = cam.global_position.lerp(target, minf(1.0, delta * 6.0))
-	if marker.visible and not player.moving:
-		marker.visible = false
+
+	_update_nearby()
 	_update_light()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if ui.is_blocking():
-		return
-	var touch := event as InputEventScreenTouch
-	if touch and touch.pressed:
-		handle_tap(touch.position)
-
-
-func handle_tap(screen_pos: Vector2) -> void:
-	var from := cam.project_ray_origin(screen_pos)
-	var to := from + cam.project_ray_normal(screen_pos) * 200.0
-	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.collision_mask = 1
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return
-	var collider: Object = hit["collider"]
-	var point: Vector3 = hit["position"]
-	if collider.has_meta("interact"):
-		var approach: Vector3 = collider.get_meta("approach", point)
-		player.walk_to(approach, String(collider.get_meta("interact")))
-		_show_marker(approach)
+func _update_nearby() -> void:
+	var best: Node3D = null
+	var best_d := INTERACT_RANGE
+	for n in get_tree().get_nodes_in_group("interactable"):
+		var n3 := n as Node3D
+		if n3 == null or not n3.is_inside_tree():
+			continue
+		var p: Vector3 = n3.get_meta("approach", n3.global_position)
+		var d := Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length()
+		if d < best_d:
+			best = n3
+			best_d = d
+	nearby = best
+	if best and not ui.is_blocking():
+		ui.set_action(String(best.get_meta("prompt", "Lihat")))
+		var p: Vector3 = best.get_meta("approach", best.global_position)
+		marker.global_position = Vector3(p.x, 0.05, p.z)
+		marker.visible = true
 	else:
-		player.walk_to(point, "")
-		_show_marker(point)
+		ui.set_action("")
+		marker.visible = false
+
+
+func _on_action() -> void:
+	if nearby:
+		player.stop()
+		interact(String(nearby.get_meta("interact")))
 
 
 func go_to(area_id: String, spawn_name: String) -> void:
@@ -129,12 +146,14 @@ func go_to(area_id: String, spawn_name: String) -> void:
 	var bg: Variant = area.get("bg_color")
 	if bg is Color:
 		area_bg = bg
+	var cs: Variant = area.get("cam_size")
+	cam.size = float(cs) if cs != null else 11.0
 	var spawn := area.get_node_or_null(spawn_name) as Node3D
 	var pos := spawn.global_position if spawn else Vector3.ZERO
 	player.stop()
 	player.global_position = pos + Vector3(0, 0.05, 0)
 	cam.global_position = player.global_position + CAM_OFFSET
-	marker.visible = false
+	nearby = null
 
 
 func interact(id: String) -> void:
@@ -191,11 +210,6 @@ func _on_sleep() -> void:
 	ui.toast("%s pagi. Hari baru, rezeki baru." % GameState.day_name())
 
 
-func _show_marker(pos: Vector3) -> void:
-	marker.global_position = Vector3(pos.x, 0.03, pos.z)
-	marker.visible = true
-
-
 ## Cahaya ikut jam: terang siang, oranye sore, gelap malam.
 func _update_light() -> void:
 	var h := GameState.minutes / 60.0
@@ -231,11 +245,29 @@ func _smoke_test() -> void:
 	ui._on_choice(dialogs["pangkalan_ojol"]["choices"][1])
 	ui.toggle_phone()
 	for app in ui.apps:
-		ui._on_app(String(app[0]))
+		ui.open_app(String(app[0]))
+		await get_tree().process_frame
+	for item in ui.nav_items:
+		ui.open_app(String(item[0]))
+		await get_tree().process_frame
 	ui.toggle_phone()
-	handle_tap(Vector2(640, 360))
-	for i in 30:
+	# Berdiri di depan kos: tombol aksi harus "Masuk kos"
+	player.global_position = Vector3(-9, 0.05, -1.6)
+	for i in 10:
 		await get_tree().physics_frame
+	_update_nearby()
+	assert(nearby != null and String(nearby.get_meta("interact")) == "pintu_kos")
+	_on_action()
+	await get_tree().process_frame
+	# Di kamar, dekat pintu: tombol aksi harus "Keluar kamar"
+	player.global_position = Vector3(3, 0.05, 2.2)
+	for i in 5:
+		await get_tree().physics_frame
+	_update_nearby()
+	assert(nearby != null and String(nearby.get_meta("interact")) == "pintu_kamar")
+	_on_action()
+	await get_tree().process_frame
+	assert(world.get_child(0).name == "gang")
 	interact("pintu_kos")
 	await get_tree().process_frame
 	interact("kasur")
@@ -243,8 +275,6 @@ func _smoke_test() -> void:
 	await get_tree().process_frame
 	assert(ui.rekap.visible)
 	ui._on_sleep()
-	await get_tree().process_frame
-	interact("pintu_kamar")
 	await get_tree().process_frame
 	print("SMOKE OK day=%d money=%d" % [GameState.day, GameState.money])
 	get_tree().quit()

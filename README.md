@@ -11,12 +11,12 @@ https://github.com/mvnz/merantau-jakarta/releases/download/latest/merantau-jakar
 
 Buka link itu dari HP Android, lalu izinkan "Install dari sumber tidak dikenal".
 
-## Cara main (versi 0.1)
+## Cara main (versi 0.2)
 
-- **Ketuk tanah** untuk jalan.
-- **Ketuk bangunan atau orang** untuk berinteraksi: Kos Bu Tini (masuk kamar), Bu Tini, Warteg, Bang Jali di Pangkalan Ojol.
-- **Tombol HP** di kanan bawah membuka menu HP.
-- Di kamar kos, ketuk **kasur** untuk tidur. Jam 23:00 hari otomatis selesai.
+- **Joystick** di kiri bawah untuk jalan (di komputer: tombol panah).
+- Dekati bangunan atau orang sampai muncul **tombol aksi oranye** di kanan bawah (mis. "Masuk kos", "Ngobrol: Bu Tini", "Keluar kamar"), lalu ketuk.
+- **Tombol HP biru** membuka HP: saldo, aplikasi (Ojol, KRL, Loker, Bank, Status, Peta), chat, dan profil.
+- Di kamar kos, dekati **kasur** untuk tidur. Jam 23:00 hari otomatis selesai.
 
 ## Struktur proyek
 
@@ -25,6 +25,7 @@ scenes/Main.tscn          scene induk (kamera, pemain, UI, area aktif)
 scripts/game_state.gd     data global: stat, jam, duit, flag (autoload)
 scripts/main.gd           tap-to-move, pindah area, efek pilihan, siang-malam
 scripts/player.gd         karakter pemain
+scripts/joystick.gd       joystick virtual
 scripts/ui.gd             HUD, HP, dialog, rekap harian
 scripts/build.gd          fungsi bantu bikin bangunan/NPC dari bentuk dasar
 scripts/areas/gang.gd     area gang depan kos
@@ -49,4 +50,4 @@ Edit `data/dialogs.json`. Efek yang didukung di `effects`:
 
 Buka folder ini di Godot 4.5, lalu tekan F5. Klik mouse dianggap sebagai ketukan.
 
-Aset 3D: [Kenney](https://kenney.nl) (CC0).
+Aset 3D: [Kenney](https://kenney.nl) (CC0). Ikon: [Tabler Icons](https://tabler.io/icons) (MIT).

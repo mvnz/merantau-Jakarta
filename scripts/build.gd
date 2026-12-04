@@ -12,7 +12,7 @@ static func mat(color: Color) -> StandardMaterial3D:
 
 ## Kotak. collide = bisa ditabrak & diketuk. interact = id interaksi.
 ## approach = titik tempat pemain berdiri sebelum berinteraksi.
-static func box(parent: Node, size: Vector3, pos: Vector3, color: Color, collide := true, interact := "", approach: Variant = null) -> Node3D:
+static func box(parent: Node, size: Vector3, pos: Vector3, color: Color, collide := true, interact := "", approach: Variant = null, prompt := "") -> Node3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
@@ -30,7 +30,7 @@ static func box(parent: Node, size: Vector3, pos: Vector3, color: Color, collide
 	cs.shape = shape
 	body.add_child(cs)
 	body.add_child(mi)
-	_set_interact(body, interact, approach)
+	_set_interact(body, interact, approach, prompt)
 	parent.add_child(body)
 	return body
 
@@ -130,7 +130,7 @@ static func npc(parent: Node, pos: Vector3, model_path: String, color: Color, np
 		if idle != "":
 			anim.play(idle)
 	label(body, npc_name, Vector3(0, 2.2, 0), 40)
-	_set_interact(body, interact, pos + Vector3(sin(face_y), 0, cos(face_y)) * 1.3)
+	_set_interact(body, interact, pos + Vector3(sin(face_y), 0, cos(face_y)) * 1.3, "Ngobrol: " + npc_name)
 	parent.add_child(body)
 	return body
 
@@ -220,9 +220,13 @@ static func _relative_xform(node: Node, root: Node) -> Transform3D:
 	return t
 
 
-static func _set_interact(body: Node, interact: String, approach: Variant) -> void:
+## Benda yang bisa diajak interaksi masuk grup "interactable".
+## Kalau pemain dekat titik approach, tombol aksi muncul dengan teks prompt.
+static func _set_interact(body: Node, interact: String, approach: Variant, prompt := "") -> void:
 	if interact == "":
 		return
 	body.set_meta("interact", interact)
+	body.set_meta("prompt", prompt if prompt != "" else "Lihat")
 	if approach != null:
 		body.set_meta("approach", approach)
+	body.add_to_group("interactable")
