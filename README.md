@@ -11,10 +11,11 @@ https://github.com/mvnz/merantau-jakarta/releases/download/latest/merantau-jakar
 
 Buka link itu dari HP Android, lalu izinkan "Install dari sumber tidak dikenal".
 
-## Cara main (versi 0.2)
+## Cara main (versi 0.3)
 
 - **Joystick** di kiri bawah untuk jalan (di komputer: tombol panah).
 - Dekati bangunan atau orang sampai muncul **tombol aksi oranye** di kanan bawah (mis. "Masuk kos", "Ngobrol: Bu Tini", "Keluar kamar"), lalu ketuk.
+- **Ojol:** ngobrol sama Bang Jali → ambil 1 orderan → bawa motor (kamera belakang ala game balap) ke tiang hijau. Kontrol: ◀ ▶ belok, GAS, REM (di komputer: tombol panah). Rating turun kalau lama atau nabrak.
 - **Tombol HP biru** membuka HP: saldo, aplikasi (Ojol, KRL, Loker, Bank, Status, Peta), chat, dan profil.
 - Di kamar kos, dekati **kasur** untuk tidur. Jam 23:00 hari otomatis selesai.
 
@@ -30,6 +31,8 @@ scripts/ui.gd             HUD, HP, dialog, rekap harian
 scripts/build.gd          fungsi bantu bikin bangunan/NPC dari bentuk dasar
 scripts/areas/gang.gd     area gang depan kos
 scripts/areas/kamar_kos.gd area kamar kos
+scripts/areas/jalan_raya.gd mini-game ojol (kota, motor, lalu lintas)
+scripts/touch_button.gd   tombol sentuh multi-touch (gas, rem, belok)
 data/dialogs.json         semua dialog dan efek pilihan (edit di sini)
 assets/characters/        taruh model Kenney di sini (lihat README di dalamnya)
 ```

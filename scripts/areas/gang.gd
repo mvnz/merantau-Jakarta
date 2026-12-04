@@ -63,3 +63,4 @@ func _ready() -> void:
 
 	B.spawn(self, "SpawnStart", Vector3(-9, 0, 1))
 	B.spawn(self, "SpawnPintuKos", Vector3(-9, 0, -2.6))
+	B.spawn(self, "SpawnPangkalan", Vector3(9.5, 0, 7.6))

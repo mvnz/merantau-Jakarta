@@ -7,7 +7,10 @@ const UIScript = preload("res://scripts/ui.gd")
 const AREAS := {
 	"gang": preload("res://scripts/areas/gang.gd"),
 	"kamar": preload("res://scripts/areas/kamar_kos.gd"),
+	"jalan": preload("res://scripts/areas/jalan_raya.gd"),
 }
+const RideScript = preload("res://scripts/areas/jalan_raya.gd")
+const PASSENGERS := [["Rina", "db2777"], ["Pak Budi", "475569"], ["Mbak Sari", "c2781e"], ["Dimas", "2b5fa8"], ["Bu Ani", "9c3d6b"], ["Kevin", "7c3aed"]]
 const CAM_OFFSET := Vector3(12, 14, 12)
 const INTERACT_RANGE := 1.8
 const DIALOG_FILE := "res://data/dialogs.json"
@@ -26,6 +29,9 @@ var marker: MeshInstance3D
 var dialogs: Dictionary = {}
 var area_bg := Color("9fc7e0")
 var nearby: Node = null
+var riding := false
+var current_order: Dictionary = {}
+var last_dialog: Dictionary = {}
 
 
 func _ready() -> void:
@@ -90,6 +96,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_light()
+	if riding:
+		GameState.paused = false
+		return
 	var blocking := ui.is_blocking()
 	GameState.paused = blocking
 
@@ -104,7 +114,6 @@ func _process(delta: float) -> void:
 	cam.global_position = cam.global_position.lerp(target, minf(1.0, delta * 6.0))
 
 	_update_nearby()
-	_update_light()
 
 
 func _update_nearby() -> void:
@@ -142,7 +151,13 @@ func go_to(area_id: String, spawn_name: String) -> void:
 		c.queue_free()
 	var area: Node3D = AREAS[area_id].new()
 	area.name = area_id
+	if area_id == "jalan":
+		area.set("order", current_order)
 	world.add_child(area)
+	_set_riding(area.get("is_ride") == true)
+	if riding:
+		area.connect("ride_finished", _on_ride_finished)
+		return
 	var bg: Variant = area.get("bg_color")
 	if bg is Color:
 		area_bg = bg
@@ -154,6 +169,16 @@ func go_to(area_id: String, spawn_name: String) -> void:
 	player.global_position = pos + Vector3(0, 0.05, 0)
 	cam.global_position = player.global_position + CAM_OFFSET
 	nearby = null
+
+
+func _set_riding(on: bool) -> void:
+	riding = on
+	ui.visible = not on
+	player.visible = not on
+	player.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	marker.visible = false
+	if not on:
+		cam.current = true
 
 
 func interact(id: String) -> void:
@@ -173,7 +198,12 @@ func open_dialog(key: String) -> void:
 	if not dialogs.has(key):
 		push_warning("Dialog tidak ditemukan: " + key)
 		return
-	ui.show_dialog(dialogs[key])
+	show_dialog_dict(dialogs[key])
+
+
+func show_dialog_dict(d: Dictionary) -> void:
+	last_dialog = d
+	ui.show_dialog(d)
 
 
 func _on_choice(choice: Dictionary) -> void:
@@ -197,9 +227,69 @@ func apply_effects(fx: Dictionary) -> void:
 		GameState.advance_time(float(fx["time"]))
 	if fx.get("end_day", false):
 		GameState.end_day_now()
+	match String(fx.get("action", "")):
+		"ojol_order":
+			_offer_order()
+		"start_ride":
+			call_deferred("go_to", "jalan", "")
+
+
+# ---------- Ojol ----------
+
+func _offer_order() -> void:
+	var idx := randi() % RideScript.PLACES.size()
+	var who: Array = PASSENGERS[randi() % PASSENGERS.size()]
+	var start := RideScript.START
+	var dist := (RideScript.place_pos(idx) - start).length()
+	var fare := 9000 + int(dist * 40.0 / 1000.0) * 1000
+	current_order = {"dest_index": idx, "passenger": who[0], "color": who[1], "fare": fare}
+	var place: String = RideScript.PLACES[idx][0]
+	show_dialog_dict({
+		"name": "Orderan masuk",
+		"color": "16a34a",
+		"text": "Jemput %s di pangkalan, antar ke %s. Jarak %.1f km, tarif %s." % [who[0], place, dist * 6.0 / 1000.0, GameState.format_rp(fare)],
+		"choices": [
+			{"text": "Terima orderan", "effects": {"action": "start_ride"}},
+			{"text": "Tolak", "effects": {}},
+		],
+	})
+
+
+func _on_ride_finished(result: Dictionary) -> void:
+	call_deferred("_finish_ride", result)
+
+
+func _finish_ride(result: Dictionary) -> void:
+	go_to("gang", "SpawnPangkalan")
+	if result.get("cancelled", false):
+		show_dialog_dict({
+			"name": "Bang Jali", "color": "2f7d6b",
+			"text": "Lho, kok dibatalin? Penumpang kecewa, rating kamu turun dikit.",
+			"choices": [{"text": "Maaf, Bang", "effects": {"mental": -3}}],
+		})
+		return
+	var stars := int(result["stars"])
+	var pay := int(result["fare"]) + int(result["tip"])
+	var text := "Sampai di %s dalam %d detik! %s kasih rating %d dari 5." % [result["dest"], int(result["seconds"]), result["passenger"], stars]
+	if int(result["tip"]) > 0:
+		text += " Dapat tip %s." % GameState.format_rp(int(result["tip"]))
+	if int(result["hits"]) > 0:
+		text += " (Nabrak %d kali.)" % int(result["hits"])
+	var fx := {"money": pay, "money_label": "Orderan ojol", "energy": -6, "mental": 3 if stars >= 4 else -3, "karier": 1}
+	var again := fx.duplicate()
+	again["action"] = "ojol_order"
+	show_dialog_dict({
+		"name": "Orderan selesai", "color": "16a34a", "text": text,
+		"choices": [
+			{"text": "Ambil orderan lagi", "effects": again},
+			{"text": "Istirahat dulu", "effects": fx},
+		],
+	})
 
 
 func _on_day_ended() -> void:
+	if riding:
+		go_to("gang", "SpawnPangkalan")
 	player.stop()
 	ui.show_rekap()
 
@@ -241,8 +331,22 @@ func _smoke_test() -> void:
 	ui._on_choice(dialogs["bu_tini_info"]["choices"][0])
 	interact("warteg")
 	ui._on_choice(dialogs["warteg"]["choices"][1])
+	# Mini-game ojol: terima order, sampai tujuan, terima bayaran
 	interact("pangkalan_ojol")
-	ui._on_choice(dialogs["pangkalan_ojol"]["choices"][1])
+	ui._on_choice(dialogs["pangkalan_ojol"]["choices"][0])
+	ui._on_choice(last_dialog["choices"][0])
+	for i in 3:
+		await get_tree().process_frame
+	assert(riding and world.get_child(0).name == "jalan")
+	for i in 20:
+		await get_tree().physics_frame
+	world.get_child(0).call("debug_arrive")
+	for i in 10:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	assert(not riding and world.get_child(0).name == "gang")
+	assert(ui.dialog.visible)
+	ui._on_choice(last_dialog["choices"][1])
 	ui.toggle_phone()
 	for app in ui.apps:
 		ui.open_app(String(app[0]))

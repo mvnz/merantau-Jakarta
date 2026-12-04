@@ -6,13 +6,26 @@
     "choices": [
       {
         "text": "Bayar sekarang",
-        "effects": { "money": -800000, "money_label": "Bayar kos", "relasi": 5, "flag": "kos_lunas", "toast": "Kos lunas. Bu Tini senyum lebar." }
+        "effects": {
+          "money": -800000,
+          "money_label": "Bayar kos",
+          "relasi": 5,
+          "flag": "kos_lunas",
+          "toast": "Kos lunas. Bu Tini senyum lebar."
+        }
       },
       {
         "text": "\"Minta waktu seminggu lagi ya, Bu\"",
-        "effects": { "relasi": -5, "mental": -3, "toast": "Bu Tini menghela napas panjang." }
+        "effects": {
+          "relasi": -5,
+          "mental": -3,
+          "toast": "Bu Tini menghela napas panjang."
+        }
       },
-      { "text": "Nanti dulu, Bu", "effects": {} }
+      {
+        "text": "Nanti dulu, Bu",
+        "effects": {}
+      }
     ]
   },
   "bu_tini_santai": {
@@ -20,8 +33,17 @@
     "color": "9c3d6b",
     "text": "Makasih ya udah bayar. Jangan lupa makan, Mas. Anak rantau suka lupa.",
     "choices": [
-      { "text": "Siap, Bu!", "effects": { "mental": 2 } },
-      { "text": "Bu, ada info kerjaan?", "effects": {}, "next": "bu_tini_info" }
+      {
+        "text": "Siap, Bu!",
+        "effects": {
+          "mental": 2
+        }
+      },
+      {
+        "text": "Bu, ada info kerjaan?",
+        "effects": {},
+        "next": "bu_tini_info"
+      }
     ]
   },
   "bu_tini_info": {
@@ -29,7 +51,12 @@
     "color": "9c3d6b",
     "text": "Coba narik ojol dulu di pangkalan seberang jalan. Bang Jali yang ngurus, orangnya baik.",
     "choices": [
-      { "text": "Makasih, Bu", "effects": { "relasi": 2 } }
+      {
+        "text": "Makasih, Bu",
+        "effects": {
+          "relasi": 2
+        }
+      }
     ]
   },
   "warteg": {
@@ -37,19 +64,46 @@
     "color": "d9824b",
     "text": "Mau makan apa, Mas? Hari ini ada sayur asem sama ayam goreng.",
     "choices": [
-      { "text": "Nasi, telor, sayur", "effects": { "money": -15000, "money_label": "Makan warteg", "energy": 15, "time": 20 } },
-      { "text": "Nasi, ayam goreng, sayur asem", "effects": { "money": -25000, "money_label": "Makan warteg", "energy": 25, "mental": 5, "time": 25 } },
-      { "text": "Cuma lihat-lihat", "effects": {} }
+      {
+        "text": "Nasi, telor, sayur",
+        "effects": {
+          "money": -15000,
+          "money_label": "Makan warteg",
+          "energy": 15,
+          "time": 20
+        }
+      },
+      {
+        "text": "Nasi, ayam goreng, sayur asem",
+        "effects": {
+          "money": -25000,
+          "money_label": "Makan warteg",
+          "energy": 25,
+          "mental": 5,
+          "time": 25
+        }
+      },
+      {
+        "text": "Cuma lihat-lihat",
+        "effects": {}
+      }
     ]
   },
   "pangkalan_ojol": {
     "name": "Bang Jali",
     "color": "2f7d6b",
-    "text": "Lagi rame orderan nih. Mau narik berapa lama?",
+    "text": "Lagi rame orderan nih. Mau ambil satu? Bawa motornya pelan-pelan, jangan sampai penumpang kaget.",
     "choices": [
-      { "text": "Narik 2 jam", "effects": { "money": 70000, "money_label": "Narik ojol", "energy": -15, "mental": -3, "karier": 1, "time": 120, "toast": "Dapat 6 orderan. Lumayan!" } },
-      { "text": "Narik 4 jam", "effects": { "money": 150000, "money_label": "Narik ojol", "energy": -30, "mental": -6, "karier": 2, "time": 240, "toast": "Pegel, tapi dompet terisi." } },
-      { "text": "Nanti aja, Bang", "effects": {} }
+      {
+        "text": "Ambil 1 orderan",
+        "effects": {
+          "action": "ojol_order"
+        }
+      },
+      {
+        "text": "Nanti aja, Bang",
+        "effects": {}
+      }
     ]
   },
   "kasur": {
@@ -57,9 +111,23 @@
     "color": "6d83b5",
     "text": "Kasur tipis ini terasa empuk banget setelah seharian di jalan.",
     "choices": [
-      { "text": "Tidur sampai besok", "effects": { "end_day": true } },
-      { "text": "Rebahan sebentar", "effects": { "energy": 10, "time": 60 } },
-      { "text": "Nanti aja", "effects": {} }
+      {
+        "text": "Tidur sampai besok",
+        "effects": {
+          "end_day": true
+        }
+      },
+      {
+        "text": "Rebahan sebentar",
+        "effects": {
+          "energy": 10,
+          "time": 60
+        }
+      },
+      {
+        "text": "Nanti aja",
+        "effects": {}
+      }
     ]
   }
 }
