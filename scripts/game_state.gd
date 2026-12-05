@@ -24,9 +24,18 @@ var minutes: float = DAY_START
 var paused := false     # diatur Main saat HP, dialog, atau rekap terbuka
 var day_over := false
 
+var time_scale := 1.0    # 0 = jeda, 1 = normal, 2/4 = cepat
 var flags := {}
 var day_log: Array = []   # [[label, jumlah], ...]
 var day_start := {}
+
+# Statistik ojol & level
+var xp: int = 0
+var rating_sum: int = 0
+var rating_count: int = 0
+var day_stats := {"orders": 0, "cancels": 0, "perfect": 0, "stars": 0, "xp": 0, "meals": 0}
+
+const LEVEL_TITLES := ["Pendatang Baru", "Anak Kos", "Pejuang Recehan", "Driver Andalan", "Warga Jakarta", "Juragan Rantau", "Legenda Ibukota"]
 
 
 func _ready() -> void:
@@ -34,10 +43,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if paused or day_over:
+	if paused or day_over or time_scale <= 0.0:
 		return
-	minutes += delta * MINUTES_PER_SECOND
-	energy = maxf(0.0, energy - delta * 0.04)
+	minutes += delta * MINUTES_PER_SECOND * time_scale
+	energy = maxf(0.0, energy - delta * 0.04 * time_scale)
 	time_changed.emit()
 	if minutes >= DAY_END:
 		end_day_now()
@@ -76,6 +85,8 @@ func sleep() -> void:
 	energy = minf(100.0, energy + 60.0)
 	mental = minf(100.0, mental + 5.0)
 	day_log.clear()
+	for k in day_stats:
+		day_stats[k] = 0
 	day_over = false
 	_snapshot()
 	stats_changed.emit()
@@ -105,3 +116,52 @@ func _snapshot() -> void:
 	day_start = {"money": money}
 	for s in STATS:
 		day_start[s] = float(get(s))
+
+
+func add_xp(amount: int) -> void:
+	xp += amount
+	day_stats["xp"] = int(day_stats["xp"]) + amount
+	stats_changed.emit()
+
+
+func add_rating(stars: int) -> void:
+	rating_sum += stars
+	rating_count += 1
+	day_stats["orders"] = int(day_stats["orders"]) + 1
+	day_stats["stars"] = int(day_stats["stars"]) + stars
+	if stars == 5:
+		day_stats["perfect"] = int(day_stats["perfect"]) + 1
+	stats_changed.emit()
+
+
+func level() -> int:
+	return mini(1 + xp / 100, LEVEL_TITLES.size())
+
+
+func level_title() -> String:
+	return LEVEL_TITLES[level() - 1]
+
+
+func level_progress() -> float:
+	if level() >= LEVEL_TITLES.size():
+		return 1.0
+	return float(xp % 100) / 100.0
+
+
+func avg_rating() -> float:
+	return 0.0 if rating_count == 0 else float(rating_sum) / float(rating_count)
+
+
+func day_progress() -> float:
+	return clampf((minutes - DAY_START) / float(DAY_END - DAY_START), 0.0, 1.0)
+
+
+func mood() -> Array:
+	## [teks, warna] buat papan status di HUD
+	if energy < 25.0:
+		return ["CAPEK", Color("e0882f")]
+	if mental < 30.0:
+		return ["STRES", Color("c2412d")]
+	if energy > 60.0 and mental > 55.0:
+		return ["SEMANGAT", Color("3f9a4a")]
+	return ["BIASA", Color("5b7fa8")]

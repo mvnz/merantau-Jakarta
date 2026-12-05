@@ -4,6 +4,7 @@ extends Node3D
 const B = preload("res://scripts/build.gd")
 
 var bg_color := Color("9fc7e0")
+var place_name := "Gang Kos Bu Tini · Tebet, Jakarta Selatan"
 var cam_size := 11.0
 
 

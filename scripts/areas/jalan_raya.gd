@@ -28,6 +28,7 @@ const BUILDING_COLORS := ["d9c7a3", "b7cfd9", "e3d5b8", "cdb4d6", "e8a27c", "a9c
 
 var is_ride := true
 var bg_color := Color("9fc7e0")
+var place_name := "Jalan raya · antar penumpang ke tujuan"
 var order: Dictionary = {}
 
 var bike: CharacterBody3D
@@ -261,9 +262,14 @@ func _build_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var th := Theme.new()
+	var f: Variant = load("res://assets/fonts/Barlow-700.woff2")
+	if f is Font:
+		th.default_font = f
+	root.theme = th
 
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _sb(Color(0.09, 0.08, 0.07, 0.85), 18, 14))
+	top.add_theme_stylebox_override("panel", _sb(Color("262b3b"), 12, 14))
 	root.add_child(top)
 	_anchor(top, 0.5, 0.0, 0, 18)
 	var tv := VBoxContainer.new()
@@ -289,7 +295,7 @@ func _build_hud() -> void:
 	timer_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	var sp := PanelContainer.new()
-	sp.add_theme_stylebox_override("panel", _sb(Color(0.09, 0.08, 0.07, 0.85), 18, 14))
+	sp.add_theme_stylebox_override("panel", _sb(Color("262b3b"), 12, 14))
 	root.add_child(sp)
 	_anchor(sp, 0.0, 0.0, 20, 18)
 	speed_label = _label(sp, "0 km/j", 30, Color.WHITE)
@@ -480,6 +486,11 @@ func _sb(color: Color, radius: int, margin: int) -> StyleBoxFlat:
 	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(margin)
 	s.anti_aliasing = true
+	s.set_border_width_all(2)
+	s.border_color = Color("3a4157")
+	s.shadow_color = Color(0, 0, 0, 0.28)
+	s.shadow_size = 6
+	s.shadow_offset = Vector2(0, 3)
 	return s
 
 

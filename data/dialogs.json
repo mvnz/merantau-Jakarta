@@ -11,7 +11,8 @@
           "money_label": "Bayar kos",
           "relasi": 5,
           "flag": "kos_lunas",
-          "toast": "Kos lunas. Bu Tini senyum lebar."
+          "toast": "Kos lunas. Bu Tini senyum lebar.",
+          "xp": 20
         }
       },
       {
@@ -70,7 +71,8 @@
           "money": -15000,
           "money_label": "Makan warteg",
           "energy": 15,
-          "time": 20
+          "time": 20,
+          "meal": 1
         }
       },
       {
@@ -80,7 +82,8 @@
           "money_label": "Makan warteg",
           "energy": 25,
           "mental": 5,
-          "time": 25
+          "time": 25,
+          "meal": 1
         }
       },
       {

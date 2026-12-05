@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Semua UI: HUD, joystick, tombol aksi, HP dalam game, dialog NPC, rekap harian, toast.
+## Semua UI: HUD gaya "kertas & papan", joystick, dock tombol, HP, dialog,
+## balon obrolan NPC, notifikasi, dan struk rekap harian.
 ## Dibangun dari kode supaya gampang diubah tanpa editor.
 
 signal choice_chosen(choice: Dictionary)
@@ -9,12 +10,21 @@ signal action_pressed
 const JoystickScript = preload("res://scripts/joystick.gd")
 const ICON_DIR := "res://assets/icons/"
 
-const C_PANEL := Color(0.094, 0.078, 0.067, 0.85)
+# Palet HUD (kertas krem + papan navy)
+const PAPER := Color("fdf6e3")
+const PAPER_DARK := Color("f3e7c9")
+const PAPER_EDGE := Color("dccba3")
+const INK := Color("2b2620")
+const INK_SUB := Color("8a7d68")
+const NAVY := Color("262b3b")
+const NAVY_EDGE := Color("151926")
+const YELLOW := Color("f5c542")
+const GOLD := Color("e9a91a")
+const GREEN := Color("3f9a4a")
+const RED := Color("c2412d")
+const BLUE := Color("3b82f6")
 const C_CREAM := Color("fffdf6")
 const C_INK := Color("2a2622")
-const C_ORANGE := Color("f28c38")
-const C_NIGHT := Color("1f2236")
-const C_NIGHT_CARD := Color("2b2f48")
 
 # Warna HP (gaya aplikasi modern, terang)
 const P_BG := Color("f3f5fb")
@@ -23,6 +33,14 @@ const P_TEXT := Color("1d2433")
 const P_SUB := Color("7a8294")
 const P_BLUE := Color("2f6bf2")
 const P_LINE := Color("e6e9f2")
+
+const TIPS := [
+	"Makan dulu sebelum narik ojol, energi turun cepat kalau perut kosong.",
+	"Rating 5 dapat tip. Jangan ngebut di tikungan, penumpang gampang kaget.",
+	"Mental turun? Rebahan sebentar di kasur atau ngobrol sama Bu Tini.",
+	"Kos jatuh tempo tiap bulan. Sisihkan duit dari tiap orderan.",
+	"Jam 23:00 hari otomatis selesai. Pulang ke kos sebelum kemalaman.",
+]
 
 var apps := [
 	["Ojol", "motorbike", Color("16a34a")],
@@ -37,17 +55,45 @@ var apps := [
 var nav_items := [["Beranda", "home"], ["Chat", "message-circle"], ["Peta", "map"], ["Profil", "user"]]
 
 var root: Control
+var font_mid: Font
 var bold_font: Font
-var energy_bar: ProgressBar
-var mental_bar: ProgressBar
-var time_label: Label
-var day_label: Label
-var money_label: Label
-var mission_label: Label
-var hp_button: Button
-var action_button: Button
-var joystick: Control
+var heavy_font: Font
 
+# HUD
+var day_title: Label
+var mood_chip: PanelContainer
+var mood_label: Label
+var time_label: Label
+var day_bar: ProgressBar
+var status_caption: Label
+var speed_buttons := {}
+var task_count: Label
+var task_box: VBoxContainer
+var money_label: Label
+var star_box: HBoxContainer
+var rep_label: Label
+var level_num: Label
+var level_title: Label
+var level_bar: ProgressBar
+var level_note: Label
+var mission_label: Label
+var notif_box: VBoxContainer
+var caption_label: Label
+var _caption_tween: Tween
+var joystick: Control
+var action_button: Button
+var action_label: Label
+var action_badge: PanelContainer
+var hp_button: Button
+var dock: HBoxContainer
+
+# Balon obrolan
+var bubble: PanelContainer
+var bubble_name: Label
+var bubble_text: Label
+var bubble_tail: Polygon2D
+
+# HP
 var phone_layer: Control
 var phone: PanelContainer
 var phone_clock: Label
@@ -56,43 +102,49 @@ var phone_page: VBoxContainer
 var nav_buttons := {}
 var current_page := "Beranda"
 
+# Dialog
 var dialog: PanelContainer
-var portrait: ColorRect
+var portrait: PanelContainer
+var portrait_letter: Label
 var dialog_name: Label
 var dialog_text: Label
 var dialog_choices: VBoxContainer
 
+# Rekap
 var rekap: ColorRect
-var rekap_title: Label
-var rekap_money: VBoxContainer
-var rekap_stats: VBoxContainer
+var receipt_box: VBoxContainer
+var summary_box: VBoxContainer
 
-var toast_panel: PanelContainer
-var toast_label: Label
-var _toast_tween: Tween
 var _icons := {}
 
 
 func _ready() -> void:
 	layer = 10
-	var sf := SystemFont.new()
-	sf.font_names = PackedStringArray(["Roboto", "sans-serif", "Noto Sans"])
-	sf.font_weight = 700
-	bold_font = sf
+	font_mid = _font("res://assets/fonts/Barlow-500.woff2")
+	bold_font = _font("res://assets/fonts/Barlow-700.woff2")
+	heavy_font = _font("res://assets/fonts/Barlow-800.woff2")
 	root = Control.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = _make_theme()
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_hud()
+	_build_bubble()
 	_build_phone()
 	_build_dialog()
 	_build_rekap()
-	_build_toast()
 	GameState.stats_changed.connect(refresh)
 	GameState.time_changed.connect(_refresh_time)
 	refresh()
 	_refresh_time()
+
+
+func _font(path: String) -> Font:
+	if ResourceLoader.exists(path):
+		var f: Variant = load(path)
+		if f is Font:
+			return f
+	return ThemeDB.fallback_font
 
 
 func is_blocking() -> bool:
@@ -102,115 +154,430 @@ func is_blocking() -> bool:
 func _process(_delta: float) -> void:
 	var free_play := not is_blocking()
 	joystick.visible = free_play
-	hp_button.visible = free_play
+	dock.visible = free_play
+	if not free_play:
+		hide_bubble()
 
 
 # ---------- HUD ----------
 
 func _build_hud() -> void:
-	var top_left := PanelContainer.new()
-	root.add_child(top_left)
-	_anchor(top_left, 0.0, 0.0, 20, 20)
-	var v := VBoxContainer.new()
-	top_left.add_child(v)
-	energy_bar = _stat_row(v, "bolt", "Energi", Color("f5a43b"))
-	mental_bar = _stat_row(v, "mood-smile", "Mental", Color("4fc9ae"))
+	# Kartu hari & jam (kiri atas)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	root.add_child(left)
+	_anchor(left, 0.0, 0.0, 16, 14)
 
-	var top_right := PanelContainer.new()
-	root.add_child(top_right)
-	_anchor(top_right, 1.0, 0.0, -20, 20)
-	var v2 := VBoxContainer.new()
-	top_right.add_child(v2)
-	time_label = _label(v2, "07:00", 34, Color.WHITE, true)
-	day_label = _label(v2, "Senin · Hari 1", 17, Color("d9d2c8"))
-	money_label = _label(v2, "Rp 0", 22, Color("a6da7a"), true)
-	for l in [time_label, day_label, money_label]:
-		(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var day_card := PanelContainer.new()
+	day_card.add_theme_stylebox_override("panel", _paper_sb())
+	day_card.custom_minimum_size.x = 330
+	left.add_child(day_card)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 4)
+	day_card.add_child(dv)
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 8)
+	dv.add_child(r1)
+	_icon_rect(r1, "calendar", 22, INK)
+	day_title = _label(r1, "HARI 1 · SENIN", 20, INK, true, true)
+	_spacer(r1)
+	mood_chip = PanelContainer.new()
+	r1.add_child(mood_chip)
+	mood_label = _label(mood_chip, "SEMANGAT", 14, Color.WHITE, true, true)
+	var r2 := HBoxContainer.new()
+	r2.add_theme_constant_override("separation", 8)
+	dv.add_child(r2)
+	var ck := _icon_rect(r2, "clock", 26, INK)
+	ck.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	time_label = _label(r2, "07:00", 38, INK, true, true)
+	var bv := VBoxContainer.new()
+	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bv.add_theme_constant_override("separation", 2)
+	r2.add_child(bv)
+	day_bar = _bar(bv, Color("e4d8bc"), GOLD, 10)
+	var cap := HBoxContainer.new()
+	bv.add_child(cap)
+	_label(cap, "07:00", 12, INK_SUB)
+	_spacer(cap)
+	status_caption = _label(cap, "", 12, Color("c06a1c"), true, true)
+	_spacer(cap)
+	_label(cap, "23:00", 12, INK_SUB)
 
+	# Kontrol kecepatan waktu
+	var speed_row := HBoxContainer.new()
+	speed_row.add_theme_constant_override("separation", 8)
+	left.add_child(speed_row)
+	var sp := PanelContainer.new()
+	sp.add_theme_stylebox_override("panel", _navy_sb(10, 5))
+	speed_row.add_child(sp)
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 4)
+	sp.add_child(sh)
+	for opt in [[0.0, "player-pause", ""], [1.0, "play-filled", ""], [2.0, "", "2x"], [4.0, "", "4x"]]:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(56, 40)
+		b.icon = _icon(opt[1]) if opt[1] != "" else null
+		b.text = opt[2]
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width", 22)
+		b.add_theme_font_override("font", heavy_font)
+		b.add_theme_font_size_override("font_size", 18)
+		b.pressed.connect(set_speed.bind(float(opt[0])))
+		sh.add_child(b)
+		speed_buttons[opt[0]] = b
+	var gear := _square_button(speed_row, "settings")
+	gear.pressed.connect(notify.bind("Setelan segera hadir.", "info"))
+	set_speed(1.0)
+
+	# Daftar tugas
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 8)
+	left.add_child(th)
+	_icon_rect(th, "list-check", 20, Color.WHITE)
+	var tl := _label(th, "TUGAS", 17, Color.WHITE, true, true)
+	_outline(tl)
+	task_count = _label(th, "3", 17, YELLOW, true, true)
+	_outline(task_count)
+	task_box = VBoxContainer.new()
+	task_box.add_theme_constant_override("separation", 6)
+	left.add_child(task_box)
+
+	# Kartu duit & level (kanan atas)
+	var money_card := PanelContainer.new()
+	money_card.add_theme_stylebox_override("panel", _paper_sb())
+	money_card.custom_minimum_size.x = 330
+	root.add_child(money_card)
+	_anchor(money_card, 1.0, 0.0, -16, 14)
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 6)
+	money_card.add_child(mv)
+	var m1 := HBoxContainer.new()
+	mv.add_child(m1)
+	var cash := PanelContainer.new()
+	cash.add_theme_stylebox_override("panel", _sb(GREEN, 6, 4))
+	cash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	m1.add_child(cash)
+	_icon_rect(cash, "cash", 22, Color.WHITE)
+	_spacer(m1)
+	money_label = _label(m1, "Rp 0", 34, INK, true, true)
+	var m2 := HBoxContainer.new()
+	mv.add_child(m2)
+	star_box = HBoxContainer.new()
+	star_box.add_theme_constant_override("separation", 2)
+	m2.add_child(star_box)
+	_spacer(m2)
+	rep_label = _label(m2, "", 15, INK_SUB, true)
+	var m3 := HBoxContainer.new()
+	m3.add_theme_constant_override("separation", 10)
+	mv.add_child(m3)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", _sb(Color("fff3d1"), 22, 0, 4, GOLD))
+	badge.custom_minimum_size = Vector2(44, 44)
+	m3.add_child(badge)
+	level_num = _label(badge, "1", 20, INK, true, true)
+	level_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var lv := VBoxContainer.new()
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lv.add_theme_constant_override("separation", 3)
+	m3.add_child(lv)
+	level_title = _label(lv, "", 16, INK, true, true)
+	level_bar = _bar(lv, Color("dbe3ef"), BLUE, 8)
+	level_note = _label(lv, "", 11, INK_SUB, true)
+	level_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	# Tengah atas: misi + notifikasi
+	var center := VBoxContainer.new()
+	center.add_theme_constant_override("separation", 8)
+	root.add_child(center)
+	_anchor(center, 0.5, 0.0, 0, 14)
 	var mission := PanelContainer.new()
-	mission.add_theme_stylebox_override("panel", _sb(Color("fff1d6"), 20, 12))
-	root.add_child(mission)
-	_anchor(mission, 0.5, 0.0, 0, 20)
-	mission_label = _label(mission, "", 18, Color("5a3a08"))
+	mission.add_theme_stylebox_override("panel", _navy_sb(10, 10))
+	mission.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	center.add_child(mission)
+	mission_label = _label(mission, "", 17, Color.WHITE, true)
+	notif_box = VBoxContainer.new()
+	notif_box.add_theme_constant_override("separation", 6)
+	center.add_child(notif_box)
+
+	# Teks keterangan bawah tengah
+	caption_label = _label(root, "", 21, Color.WHITE, true)
+	_outline(caption_label)
+	caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_anchor(caption_label, 0.5, 1.0, 0, -22)
 
 	joystick = JoystickScript.new()
 	root.add_child(joystick)
 	_anchor(joystick, 0.0, 1.0, 24, -24)
 
-	action_button = Button.new()
-	action_button.custom_minimum_size = Vector2(240, 88)
-	action_button.icon = _icon("hand-finger")
-	action_button.add_theme_constant_override("icon_max_width", 34)
-	action_button.add_theme_font_size_override("font_size", 24)
-	action_button.add_theme_font_override("font", bold_font)
-	for st in ["normal", "hover", "pressed"]:
-		action_button.add_theme_stylebox_override(st, _sb(C_ORANGE if st != "pressed" else Color("d9762a"), 44, 16, 3, C_CREAM))
-	_colorize(action_button, Color("2a1606"))
-	root.add_child(action_button)
-	_anchor(action_button, 1.0, 1.0, -28, -28)
-	action_button.visible = false
+	# Dock tombol bulat (kanan bawah)
+	dock = HBoxContainer.new()
+	dock.add_theme_constant_override("separation", 14)
+	root.add_child(dock)
+	_anchor(dock, 1.0, 1.0, -20, -16)
+	var act := _dock_item("hand-finger", "Aksi", "!")
+	action_button = act[0]
+	action_label = act[1]
+	action_badge = act[2]
 	action_button.pressed.connect(_on_action)
-
-	hp_button = Button.new()
-	hp_button.custom_minimum_size = Vector2(88, 88)
-	hp_button.icon = _icon("device-mobile")
-	hp_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hp_button.add_theme_constant_override("icon_max_width", 40)
-	for st in ["normal", "hover", "pressed"]:
-		hp_button.add_theme_stylebox_override(st, _sb(P_BLUE if st != "pressed" else P_BLUE.darkened(0.2), 44, 8, 3, C_CREAM))
-	_colorize(hp_button, Color.WHITE)
-	root.add_child(hp_button)
-	_anchor(hp_button, 1.0, 1.0, -28, -136)
+	var hp := _dock_item("device-mobile", "HP", "3")
+	hp_button = hp[0]
 	hp_button.pressed.connect(toggle_phone)
+	var st := _dock_item("chart-bar", "Status", "")
+	(st[0] as Button).pressed.connect(_open_phone_page.bind("Status"))
+	var mp := _dock_item("map", "Peta", "")
+	(mp[0] as Button).pressed.connect(_open_phone_page.bind("Peta"))
+	set_action("")
+
+
+func _dock_item(icon_name: String, text: String, badge_text: String) -> Array:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	dock.add_child(v)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(80, 80)
+	holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(holder)
+	var b := Button.new()
+	b.icon = _icon(icon_name)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_constant_override("icon_max_width", 34)
+	b.size = Vector2(76, 76)
+	b.position = Vector2(2, 2)
+	_colorize(b, Color.WHITE)
+	_dock_style(b, false)
+	holder.add_child(b)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", _sb(YELLOW, 13, 0, 2, NAVY_EDGE))
+	badge.custom_minimum_size = Vector2(26, 26)
+	badge.position = Vector2(54, -2)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(badge)
+	var bl := _label(badge, badge_text, 14, INK, true, true)
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.visible = badge_text != ""
+	var l := _label(v, text, 16, Color.WHITE, true, true)
+	_outline(l)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size.x = 96
+	return [b, l, badge]
+
+
+func _dock_style(b: Button, highlight: bool) -> void:
+	var ring := YELLOW if highlight else NAVY_EDGE
+	b.add_theme_stylebox_override("normal", _sb(NAVY, 38, 0, 4 if highlight else 3, ring, true))
+	b.add_theme_stylebox_override("hover", _sb(NAVY.lightened(0.08), 38, 0, 4 if highlight else 3, ring, true))
+	b.add_theme_stylebox_override("pressed", _sb(NAVY.darkened(0.2), 38, 0, 4 if highlight else 3, ring, true))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 
 func _on_action() -> void:
-	action_pressed.emit()
+	if action_badge.visible:
+		action_pressed.emit()
 
 
-func _stat_row(parent: Node, icon_name: String, stat_name: String, color: Color) -> ProgressBar:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	parent.add_child(h)
-	var ic := _icon_rect(h, icon_name, 22, color)
-	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var l := _label(h, stat_name, 18)
-	l.custom_minimum_size.x = 72
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(180, 16)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.show_percentage = false
-	bar.max_value = 100
-	bar.add_theme_stylebox_override("background", _sb(Color("4a433d"), 8, 0))
-	bar.add_theme_stylebox_override("fill", _sb(color, 8, 0))
-	h.add_child(bar)
-	return bar
+func _open_phone_page(page: String) -> void:
+	if not phone_layer.visible:
+		toggle_phone()
+	open_app(page)
 
 
-## Dipanggil Main: tampilkan tombol aksi kalau pemain dekat sesuatu.
+func set_speed(spd: float) -> void:
+	GameState.time_scale = spd
+	for key in speed_buttons:
+		var b: Button = speed_buttons[key]
+		var on := is_equal_approx(float(key), spd)
+		var bg := YELLOW if on else Color(0, 0, 0, 0)
+		for stn in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(stn, _sb(bg if stn != "hover" or on else Color(1, 1, 1, 0.08), 8, 4))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		_colorize(b, INK if on else Color("d9dceb"))
+
+
+## Dipanggil Main: aktifkan tombol aksi kalau pemain dekat sesuatu.
 func set_action(prompt: String) -> void:
-	action_button.visible = prompt != "" and not is_blocking()
-	if action_button.text != prompt:
-		action_button.text = prompt
+	var on := prompt != ""
+	if action_label.text != (prompt if on else "Aksi"):
+		action_label.text = prompt if on else "Aksi"
+	if action_badge.visible != on:
+		action_badge.visible = on
+		_dock_style(action_button, on)
+		action_button.modulate.a = 1.0 if on else 0.5
 
 
 func refresh() -> void:
-	energy_bar.value = GameState.energy
-	mental_bar.value = GameState.mental
 	money_label.text = GameState.format_rp(GameState.money)
+	var m: Array = GameState.mood()
+	mood_label.text = m[0]
+	mood_chip.add_theme_stylebox_override("panel", _sb(m[1], 6, 6, 2, (m[1] as Color).darkened(0.3)))
+	status_caption.text = "ENERGI %d · MENTAL %d" % [int(GameState.energy), int(GameState.mental)]
+	# Bintang & reputasi
+	for c in star_box.get_children():
+		star_box.remove_child(c)
+		c.queue_free()
+	var avg := GameState.avg_rating()
+	for i in 5:
+		_icon_rect(star_box, "star-filled", 22, GOLD if avg >= i + 0.75 else Color("d6cdb8"))
+	rep_label.text = _reputation(avg)
+	level_num.text = str(GameState.level())
+	level_title.text = GameState.level_title()
+	level_bar.value = GameState.level_progress() * 100.0
+	level_note.text = "MAKS" if GameState.level() >= GameState.LEVEL_TITLES.size() else "%d / 100 XP" % (GameState.xp % 100)
+	# Misi
 	if not GameState.flags.get("kos_lunas", false):
-		mission_label.text = "Misi: bayar kos ke Bu Tini (Rp 800.000)"
+		mission_label.text = "Bayar kos Rp 800.000 · ke Bu Tini"
 	elif GameState.money < 100000:
-		mission_label.text = "Misi: cari duit di Pangkalan Ojol"
+		mission_label.text = "Duit menipis · cari orderan di Pangkalan Ojol"
 	else:
-		mission_label.text = "Misi: jaga energi dan mental sampai malam"
+		mission_label.text = "Jaga energi dan mental sampai malam"
+	_refresh_tasks()
+
+
+func _reputation(avg: float) -> String:
+	if GameState.rating_count == 0:
+		return "Belum ada rating"
+	if avg >= 4.5:
+		return "Legendaris"
+	if avg >= 4.0:
+		return "Terpercaya"
+	if avg >= 3.0:
+		return "Lumayan"
+	return "Perlu belajar"
+
+
+func _refresh_tasks() -> void:
+	for c in task_box.get_children():
+		task_box.remove_child(c)
+		c.queue_free()
+	var lunas: bool = GameState.flags.get("kos_lunas", false)
+	var meals := int(GameState.day_stats["meals"])
+	var orders := int(GameState.day_stats["orders"])
+	var tasks := [
+		["home", Color("b5523b"), "Bayar kos", "Lunas" if lunas else "Belum dibayar", GREEN if lunas else RED, "Bulan ini"],
+		["tools-kitchen-2", Color("c2781e"), "Makan", "%d / 2 kali" % meals, GREEN if meals >= 2 else BLUE, "Hari ini"],
+		["motorbike", Color("16a34a"), "Narik ojol", "%d / 3 orderan" % orders, GREEN if orders >= 3 else BLUE, "Target harian"],
+	]
+	var open := 0
+	for t in tasks:
+		if t[4] != GREEN:
+			open += 1
+		_task_card(t[0], t[1], t[2], t[3], t[4], t[5])
+	task_count.text = str(open)
+
+
+func _task_card(icon_name: String, icon_color: Color, title: String, status: String, status_color: Color, due: String) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _paper_sb(10, 8))
+	card.custom_minimum_size.x = 330
+	task_box.add_child(card)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	card.add_child(h)
+	var ib := PanelContainer.new()
+	ib.add_theme_stylebox_override("panel", _sb(icon_color.lerp(Color.WHITE, 0.8), 8, 6))
+	h.add_child(ib)
+	_icon_rect(ib, icon_name, 26, icon_color)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	h.add_child(v)
+	_label(v, title, 17, INK, true, true)
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", _sb(status_color, 6, 3))
+	chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(chip)
+	_label(chip, status, 12, Color.WHITE, true)
+	_spacer(h)
+	var dl := _label(h, due, 13, INK_SUB, true)
+	dl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
 func _refresh_time() -> void:
 	time_label.text = GameState.time_text()
-	day_label.text = "%s · Hari %d" % [GameState.day_name(), GameState.day]
+	day_title.text = "HARI %d · %s" % [GameState.day, GameState.day_name().to_upper()]
+	day_bar.value = GameState.day_progress() * 100.0
 	if phone_layer.visible:
 		phone_clock.text = GameState.time_text()
+
+
+# ---------- Notifikasi & keterangan ----------
+
+func toast(text: String) -> void:
+	notify(text, "info")
+
+
+## kind: "info" (biru), "ok" (hijau), "warn" (oranye)
+func notify(text: String, kind := "info") -> void:
+	var colors := {"info": BLUE, "ok": Color("4ade80"), "warn": Color("f59e0b")}
+	var icons := {"info": "info-circle", "ok": "circle-check", "warn": "alert-triangle"}
+	var pill := PanelContainer.new()
+	pill.add_theme_stylebox_override("panel", _navy_sb(10, 10))
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	notif_box.add_child(pill)
+	notif_box.move_child(pill, 0)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	pill.add_child(h)
+	_icon_rect(h, icons.get(kind, "info-circle"), 22, colors.get(kind, BLUE))
+	_label(h, text, 17, Color.WHITE, true)
+	while notif_box.get_child_count() > 3:
+		var old := notif_box.get_child(notif_box.get_child_count() - 1)
+		notif_box.remove_child(old)
+		old.queue_free()
+	var tw := pill.create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_property(pill, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(pill.queue_free)
+
+
+func caption(text: String) -> void:
+	caption_label.text = text
+	caption_label.modulate.a = 1.0
+	if _caption_tween:
+		_caption_tween.kill()
+	_caption_tween = create_tween()
+	_caption_tween.tween_interval(3.5)
+	_caption_tween.tween_property(caption_label, "modulate:a", 0.0, 0.6)
+
+
+# ---------- Balon obrolan NPC ----------
+
+func _build_bubble() -> void:
+	bubble = PanelContainer.new()
+	bubble.add_theme_stylebox_override("panel", _sb(Color("fffdf7"), 10, 10, 2, Color("d9cfbb"), true))
+	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bubble)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	bubble.add_child(v)
+	bubble_name = _label(v, "", 13, INK_SUB)
+	bubble_text = _label(v, "", 18, INK, true)
+	bubble_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bubble_text.custom_minimum_size.x = 250
+	bubble_tail = Polygon2D.new()
+	bubble_tail.color = Color("fffdf7")
+	bubble_tail.polygon = PackedVector2Array([Vector2(-9, -2), Vector2(9, -2), Vector2(0, 11)])
+	bubble.add_child(bubble_tail)
+	bubble.visible = false
+
+
+func show_bubble(screen_pos: Vector2, who: String, text: String) -> void:
+	if is_blocking():
+		hide_bubble()
+		return
+	bubble_name.text = who
+	bubble_text.text = text
+	var sz := bubble.get_combined_minimum_size()
+	bubble.size = sz
+	bubble.position = (screen_pos - Vector2(sz.x / 2.0, sz.y + 12.0)).round()
+	bubble_tail.position = Vector2(sz.x / 2.0, sz.y)
+	bubble.visible = true
+
+
+func hide_bubble() -> void:
+	bubble.visible = false
 
 
 # ---------- HP ----------
@@ -662,14 +1029,14 @@ func _spacer(parent: Node) -> void:
 
 func _build_dialog() -> void:
 	dialog = PanelContainer.new()
-	dialog.add_theme_stylebox_override("panel", _sb(C_CREAM, 18, 18, 3, C_INK))
+	dialog.add_theme_stylebox_override("panel", _paper_sb(16, 18))
 	root.add_child(dialog)
 	dialog.anchor_left = 0.0
 	dialog.anchor_right = 1.0
 	dialog.anchor_top = 1.0
 	dialog.anchor_bottom = 1.0
-	dialog.offset_left = 20
-	dialog.offset_right = -20
+	dialog.offset_left = 24
+	dialog.offset_right = -24
 	dialog.offset_top = -20
 	dialog.offset_bottom = -20
 	dialog.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -678,17 +1045,21 @@ func _build_dialog() -> void:
 	h.add_theme_constant_override("separation", 18)
 	dialog.add_child(h)
 	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 6)
 	h.add_child(pv)
-	portrait = ColorRect.new()
-	portrait.custom_minimum_size = Vector2(104, 104)
+	portrait = PanelContainer.new()
+	portrait.custom_minimum_size = Vector2(100, 100)
 	pv.add_child(portrait)
-	dialog_name = _label(pv, "", 18, C_INK, true)
+	portrait_letter = _label(portrait, "", 48, Color.WHITE, true, true)
+	portrait_letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	portrait_letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dialog_name = _label(pv, "", 17, INK, true, true)
 	dialog_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 10)
 	h.add_child(v)
-	dialog_text = _label(v, "", 24, C_INK)
+	dialog_text = _label(v, "", 24, INK, true)
 	dialog_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dialog_choices = VBoxContainer.new()
@@ -698,9 +1069,12 @@ func _build_dialog() -> void:
 
 func show_dialog(d: Dictionary) -> void:
 	phone_layer.visible = false
-	action_button.visible = false
-	dialog_name.text = String(d.get("name", ""))
-	portrait.color = Color(String(d.get("color", "9c3d6b")))
+	hide_bubble()
+	var who := String(d.get("name", ""))
+	dialog_name.text = who
+	var col := Color(String(d.get("color", "9c3d6b")))
+	portrait.add_theme_stylebox_override("panel", _sb(col, 14, 0, 3, col.darkened(0.35)))
+	portrait_letter.text = who.substr(0, 1).to_upper()
 	dialog_text.text = String(d.get("text", ""))
 	for c in dialog_choices.get_children():
 		(c as Control).visible = false
@@ -708,13 +1082,14 @@ func show_dialog(d: Dictionary) -> void:
 	for choice in d.get("choices", []):
 		var b := Button.new()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size.y = 56
+		b.custom_minimum_size.y = 54
+		b.add_theme_font_override("font", bold_font)
 		b.add_theme_font_size_override("font_size", 21)
 		var fx: Dictionary = choice.get("effects", {})
 		var text := String(choice.get("text", ""))
 		var summary := effect_summary(fx)
 		if summary != "":
-			text += "   (" + summary + ")"
+			text += "    · " + summary
 		var cost := int(fx.get("money", 0))
 		if cost < 0 and GameState.money + cost < 0:
 			b.disabled = true
@@ -745,72 +1120,269 @@ func effect_summary(fx: Dictionary) -> String:
 	return ", ".join(parts)
 
 
-# ---------- Rekap harian ----------
+# ---------- Rekap harian (struk + papan hasil) ----------
 
 func _build_rekap() -> void:
 	rekap = ColorRect.new()
-	rekap.color = C_NIGHT
+	rekap.color = Color(0.08, 0.09, 0.13, 0.82)
 	root.add_child(rekap)
 	rekap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rekap.visible = false
 	var center := CenterContainer.new()
 	rekap.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
-	center.add_child(v)
-	rekap_title = _label(v, "", 42, Color.WHITE, true)
+	var board := PanelContainer.new()
+	var bsb := _sb(Color("efe3c4"), 6, 22, 0, Color.BLACK, true)
+	bsb.shadow_size = 14
+	board.add_theme_stylebox_override("panel", bsb)
+	center.add_child(board)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 20)
-	v.add_child(h)
-	rekap_money = _rekap_card(h)
-	rekap_stats = _rekap_card(h)
-	var b := Button.new()
-	b.text = "Tidur, lanjut besok"
-	b.custom_minimum_size = Vector2(0, 60)
-	b.add_theme_font_override("font", bold_font)
-	b.add_theme_stylebox_override("normal", _sb(C_ORANGE, 12, 10))
-	b.add_theme_stylebox_override("hover", _sb(C_ORANGE.lightened(0.1), 12, 10))
-	b.add_theme_stylebox_override("pressed", _sb(C_ORANGE.darkened(0.15), 12, 10))
-	b.pressed.connect(_on_sleep)
-	v.add_child(b)
-
-
-func _rekap_card(parent: Node) -> VBoxContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _sb(C_NIGHT_CARD, 14, 18))
-	p.custom_minimum_size = Vector2(440, 0)
-	parent.add_child(p)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	p.add_child(v)
-	return v
+	h.add_theme_constant_override("separation", 28)
+	board.add_child(h)
+	receipt_box = VBoxContainer.new()
+	receipt_box.add_theme_constant_override("separation", 0)
+	receipt_box.custom_minimum_size.x = 420
+	h.add_child(receipt_box)
+	summary_box = VBoxContainer.new()
+	summary_box.add_theme_constant_override("separation", 10)
+	summary_box.custom_minimum_size.x = 540
+	h.add_child(summary_box)
 
 
 func show_rekap() -> void:
 	phone_layer.visible = false
 	dialog.visible = false
-	action_button.visible = false
-	rekap_title.text = "Hari %d selesai" % GameState.day
-	for box in [rekap_money, rekap_stats]:
-		for c in (box as VBoxContainer).get_children():
+	hide_bubble()
+	for box in [receipt_box, summary_box]:
+		for c in (box as Node).get_children():
 			box.remove_child(c)
 			c.queue_free()
-	_label(rekap_money, "Keuangan hari ini", 20, Color.WHITE, true)
-	if GameState.day_log.is_empty():
-		_label(rekap_money, "Gak ada pemasukan atau pengeluaran.", 18, Color("b9b4c9"))
-	for entry in GameState.day_log:
-		var amt := int(entry[1])
-		_row(rekap_money, String(entry[0]), ("+ " if amt > 0 else "− ") + GameState.format_rp(absi(amt)),
-			Color("a6da7a") if amt > 0 else Color("f29a8c"))
-	_row(rekap_money, "Saldo akhir", GameState.format_rp(GameState.money), Color.WHITE)
-	_label(rekap_stats, "Perubahan stat", 20, Color.WHITE, true)
-	for k in GameState.STATS:
-		var now := float(GameState.get(k))
-		var delta := int(round(now - float(GameState.day_start.get(k, now))))
-		var col := Color("a6da7a") if delta > 0 else (Color("f29a8c") if delta < 0 else Color("b9b4c9"))
-		_row(rekap_stats, "%s  %d" % [GameState.STAT_NAMES[k], int(now)], "%+d" % delta, col)
+	_build_receipt()
+	_build_summary()
 	rekap.visible = true
+
+
+func _build_receipt() -> void:
+	var paper_col := Color("fffdf8")
+	var paper := PanelContainer.new()
+	var psb := _sb(paper_col, 0, 22)
+	psb.corner_radius_top_left = 4
+	psb.corner_radius_top_right = 4
+	paper.add_theme_stylebox_override("panel", psb)
+	receipt_box.add_child(paper)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	paper.add_child(v)
+	var t := _label(v, "MERANTAU JAKARTA", 26, INK, true, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var st := _label(v, "Struk harian · hidup anak rantau", 14, INK_SUB)
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dashes(v)
+	var hr := HBoxContainer.new()
+	v.add_child(hr)
+	_label(hr, "LAPORAN HARI %d" % GameState.day, 16, INK, true, true)
+	_spacer(hr)
+	_label(hr, GameState.day_name(), 16, INK)
+	_dashes(v)
+	# Gabungkan transaksi dengan label sama
+	var totals := {}
+	var order: Array = []
+	for e in GameState.day_log:
+		var key := String(e[0])
+		if not totals.has(key):
+			totals[key] = 0
+			order.append(key)
+		totals[key] = int(totals[key]) + int(e[1])
+	if order.is_empty():
+		var none := _label(v, "Tidak ada transaksi hari ini.", 16, INK_SUB)
+		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var net := 0
+	for key in order:
+		var amt := int(totals[key])
+		net += amt
+		_leader_row(v, key, ("" if amt >= 0 else "-") + GameState.format_rp(absi(amt)), GREEN if amt >= 0 else RED, 16)
+	_dashes(v)
+	var tr := HBoxContainer.new()
+	v.add_child(tr)
+	var verdict := "UNTUNG BERSIH" if net > 0 else ("RUGI BERSIH" if net < 0 else "IMPAS")
+	var vcol := GREEN if net > 0 else (RED if net < 0 else INK_SUB)
+	var tl := _label(tr, verdict, 20, INK, true, true)
+	tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_spacer(tr)
+	_label(tr, ("-" if net < 0 else "") + GameState.format_rp(absi(net)), 28, vcol, true, true)
+	# Stempel
+	var sc := CenterContainer.new()
+	sc.custom_minimum_size.y = 70
+	v.add_child(sc)
+	var stamp := PanelContainer.new()
+	stamp.add_theme_stylebox_override("panel", _sb(Color(0, 0, 0, 0), 8, 8, 4, vcol))
+	stamp.rotation = -0.14
+	sc.add_child(stamp)
+	var sl := _label(stamp, "UNTUNG" if net > 0 else ("RUGI" if net < 0 else "IMPAS"), 34, vcol, true, true)
+	sl.add_theme_constant_override("line_spacing", 0)
+	# Barcode
+	var bc := CenterContainer.new()
+	v.add_child(bc)
+	var bars := ColorRect.new()
+	bars.color = Color(0, 0, 0, 0)
+	bars.custom_minimum_size = Vector2(250, 44)
+	bars.draw.connect(_draw_barcode.bind(bars))
+	bc.add_child(bars)
+	var foot := _label(v, "No. %04d · Terima kasih sudah berjuang hari ini!" % GameState.day, 12, INK_SUB)
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Pinggiran bergerigi
+	var zig := Control.new()
+	zig.custom_minimum_size.y = 12
+	zig.draw.connect(_draw_zigzag.bind(zig, paper_col))
+	receipt_box.add_child(zig)
+
+
+func _draw_barcode(c: Control) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = GameState.day * 7919
+	var x := 0.0
+	while x < c.size.x:
+		var w := float(rng.randi_range(1, 4))
+		if rng.randf() > 0.35:
+			c.draw_rect(Rect2(x, 0, w, c.size.y), INK)
+		x += w + 1.0
+
+
+func _draw_zigzag(c: Control, col: Color) -> void:
+	var pts := PackedVector2Array([Vector2(0, 0)])
+	var step := 12.0
+	var x := 0.0
+	while x < c.size.x:
+		pts.append(Vector2(minf(x + step / 2.0, c.size.x), c.size.y))
+		pts.append(Vector2(minf(x + step, c.size.x), 0))
+		x += step
+	c.draw_colored_polygon(pts, col)
+
+
+func _build_summary() -> void:
+	var v := summary_box
+	_label(v, "HARI SELESAI", 40, INK, true, true)
+	_label(v, "Hari %d · %s · begini hasil hari ini" % [GameState.day, GameState.day_name()], 16, INK_SUB)
+	var ds := GameState.day_stats
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 10)
+	v.add_child(tiles)
+	_tile(tiles, "circle-check", "Orderan", str(ds["orders"]), GREEN)
+	_tile(tiles, "x", "Batal", str(ds["cancels"]), INK)
+	_tile(tiles, "star-filled", "Bintang 5", str(ds["perfect"]), GOLD)
+	# Rata-rata bintang hari ini
+	var r1 := _summary_row(v)
+	_label(r1, "Rata-rata bintang", 17, INK, true)
+	_spacer(r1)
+	var avg := 0.0 if int(ds["orders"]) == 0 else float(ds["stars"]) / float(ds["orders"])
+	for i in 5:
+		_icon_rect(r1, "star-filled", 24, GOLD if avg >= i + 0.75 else Color("d6cdb8"))
+	_label(r1, ("%.1f" % avg).replace(".", ","), 20, INK, true, true)
+	# Reputasi
+	var r2 := _summary_row(v)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 0)
+	r2.add_child(rv)
+	_label(rv, "Reputasi", 14, INK_SUB)
+	_label(rv, _reputation(GameState.avg_rating()), 19, INK, true, true)
+	_spacer(r2)
+	var trend := _label(r2, "Naik" if int(ds["orders"]) > 0 and avg >= 4.0 else "Tetap", 16, INK_SUB, true)
+	trend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# Level
+	var r3 := _summary_row(v)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", _sb(Color("fff3d1"), 22, 0, 4, GOLD))
+	badge.custom_minimum_size = Vector2(44, 44)
+	r3.add_child(badge)
+	var bn := _label(badge, str(GameState.level()), 20, INK, true, true)
+	bn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var lv := VBoxContainer.new()
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.add_theme_constant_override("separation", 3)
+	r3.add_child(lv)
+	var lt := HBoxContainer.new()
+	lv.add_child(lt)
+	_label(lt, GameState.level_title(), 17, INK, true, true)
+	_spacer(lt)
+	_label(lt, "+%d XP" % int(ds["xp"]), 17, BLUE, true, true)
+	var bar := _bar(lv, Color("dbe3ef"), BLUE, 9)
+	bar.value = GameState.level_progress() * 100.0
+	# Tips
+	var r4 := _summary_row(v)
+	var ic := _icon_rect(r4, "info-circle", 28, BLUE)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_theme_constant_override("separation", 0)
+	r4.add_child(tv)
+	_label(tv, "Tips buat besok", 16, INK, true, true)
+	var tip := _label(tv, TIPS[GameState.day % TIPS.size()], 14, INK_SUB)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Saldo + tombol lanjut
+	var bottom := HBoxContainer.new()
+	v.add_child(bottom)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 0)
+	bottom.add_child(sv)
+	_label(sv, "Saldo sekarang", 14, INK_SUB)
+	_label(sv, GameState.format_rp(GameState.money), 30, INK, true, true)
+	_spacer(bottom)
+	var next := Button.new()
+	next.text = "Hari Berikutnya"
+	next.custom_minimum_size = Vector2(230, 58)
+	next.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	next.add_theme_font_override("font", heavy_font)
+	next.add_theme_font_size_override("font_size", 22)
+	next.add_theme_stylebox_override("normal", _sb(YELLOW, 10, 10, 2, Color("c79a1e"), true))
+	next.add_theme_stylebox_override("hover", _sb(YELLOW.lightened(0.1), 10, 10, 2, Color("c79a1e"), true))
+	next.add_theme_stylebox_override("pressed", _sb(YELLOW.darkened(0.12), 10, 10, 2, Color("c79a1e")))
+	next.pressed.connect(_on_sleep)
+	bottom.add_child(next)
+
+
+func _tile(parent: Node, icon_name: String, title: String, value: String, color: Color) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(PAPER_DARK, 8, 12))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	p.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	v.add_child(h)
+	_icon_rect(h, icon_name, 18, color if color != INK else INK_SUB)
+	_label(h, title, 14, INK_SUB, true)
+	_label(v, value, 34, color, true, true)
+
+
+func _summary_row(parent: Node) -> HBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(PAPER_DARK, 8, 12))
+	parent.add_child(p)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	p.add_child(h)
+	return h
+
+
+func _leader_row(parent: Node, left: String, right: String, color: Color, px: int) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	parent.add_child(h)
+	_label(h, left, px, INK)
+	var dots := _label(h, ".".repeat(200), px, Color("c9bea8"))
+	dots.clip_text = true
+	dots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dots.custom_minimum_size.x = 30
+	_label(h, right, px, color, true)
+
+
+func _dashes(parent: Node) -> void:
+	var l := _label(parent, "- ".repeat(120), 14, Color("c9bea8"))
+	l.clip_text = true
+	l.custom_minimum_size.x = 50
 
 
 func _on_sleep() -> void:
@@ -818,52 +1390,58 @@ func _on_sleep() -> void:
 	sleep_pressed.emit()
 
 
-func _row(parent: Node, left: String, right: String, color: Color) -> void:
-	var h := HBoxContainer.new()
-	parent.add_child(h)
-	var l := _label(h, left, 18)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(h, right, 18, color)
-
-
-# ---------- Toast ----------
-
-func _build_toast() -> void:
-	toast_panel = PanelContainer.new()
-	root.add_child(toast_panel)
-	_anchor(toast_panel, 0.5, 0.0, 0, 84)
-	toast_label = _label(toast_panel, "", 20)
-	toast_panel.visible = false
-
-
-func toast(text: String) -> void:
-	toast_label.text = text
-	toast_panel.visible = true
-	toast_panel.modulate.a = 1.0
-	if _toast_tween:
-		_toast_tween.kill()
-	_toast_tween = create_tween()
-	_toast_tween.tween_interval(2.2)
-	_toast_tween.tween_property(toast_panel, "modulate:a", 0.0, 0.5)
-	_toast_tween.tween_callback(_hide_toast)
-
-
-func _hide_toast() -> void:
-	toast_panel.visible = false
-
-
 # ---------- Bantuan ----------
 
-func _label(parent: Node, text: String, font_px := 20, color := Color.WHITE, bold := false) -> Label:
+func _label(parent: Node, text: String, font_px := 20, color := Color.WHITE, bold := false, heavy := false) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", font_px)
 	l.add_theme_color_override("font_color", color)
-	if bold:
+	if heavy:
+		l.add_theme_font_override("font", heavy_font)
+	elif bold:
 		l.add_theme_font_override("font", bold_font)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
+
+
+func _outline(l: Label) -> void:
+	l.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.12))
+	l.add_theme_constant_override("outline_size", 8)
+
+
+func _bar(parent: Node, bg: Color, fill: Color, h: int) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, h)
+	bar.show_percentage = false
+	bar.max_value = 100
+	bar.add_theme_stylebox_override("background", _sb(bg, h / 2, 0))
+	bar.add_theme_stylebox_override("fill", _sb(fill, h / 2, 0))
+	parent.add_child(bar)
+	return bar
+
+
+func _square_button(parent: Node, icon_name: String) -> Button:
+	var b := Button.new()
+	b.icon = _icon(icon_name)
+	b.custom_minimum_size = Vector2(50, 50)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_constant_override("icon_max_width", 26)
+	for stn in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(stn, _navy_sb(10, 4) if stn != "pressed" else _sb(NAVY.darkened(0.2), 10, 4))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_colorize(b, Color("d9dceb"))
+	parent.add_child(b)
+	return b
+
+
+func _paper_sb(radius := 12, margin := 12) -> StyleBoxFlat:
+	return _sb(PAPER, radius, margin, 2, PAPER_EDGE, true)
+
+
+func _navy_sb(radius := 10, margin := 10) -> StyleBoxFlat:
+	return _sb(NAVY, radius, margin, 2, Color("3a4157"), true)
 
 
 func _anchor(c: Control, ax: float, ay: float, ox: float, oy: float) -> void:
@@ -887,7 +1465,7 @@ func _grow(a: float) -> Control.GrowDirection:
 	return Control.GROW_DIRECTION_END
 
 
-func _sb(color: Color, radius := 12, margin := 12, border := 0, border_color := Color.BLACK) -> StyleBoxFlat:
+func _sb(color: Color, radius := 12, margin := 12, border := 0, border_color := Color.BLACK, shadow := false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
 	s.set_corner_radius_all(radius)
@@ -896,20 +1474,25 @@ func _sb(color: Color, radius := 12, margin := 12, border := 0, border_color := 
 	if border > 0:
 		s.set_border_width_all(border)
 		s.border_color = border_color
+	if shadow:
+		s.shadow_color = Color(0, 0, 0, 0.28)
+		s.shadow_size = 6
+		s.shadow_offset = Vector2(0, 3)
 	return s
 
 
 func _make_theme() -> Theme:
 	var t := Theme.new()
+	t.default_font = font_mid
 	t.default_font_size = 20
-	t.set_stylebox("panel", "PanelContainer", _sb(C_PANEL, 14, 14))
-	t.set_stylebox("normal", "Button", _sb(C_CREAM, 12, 12, 2, C_INK))
-	t.set_stylebox("hover", "Button", _sb(Color("fff1d6"), 12, 12, 2, C_INK))
-	t.set_stylebox("pressed", "Button", _sb(Color("f5d9a8"), 12, 12, 2, C_INK))
-	t.set_stylebox("disabled", "Button", _sb(Color("d8d2c8"), 12, 12, 2, Color("8a8178")))
+	t.set_stylebox("panel", "PanelContainer", _paper_sb())
+	t.set_stylebox("normal", "Button", _sb(Color("fffaf0"), 10, 12, 2, PAPER_EDGE))
+	t.set_stylebox("hover", "Button", _sb(Color("fff1d6"), 10, 12, 2, GOLD))
+	t.set_stylebox("pressed", "Button", _sb(Color("f5dfa8"), 10, 12, 2, GOLD))
+	t.set_stylebox("disabled", "Button", _sb(Color("e5dccb"), 10, 12, 2, Color("cbbfa8")))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		t.set_color(fc, "Button", C_INK)
-	t.set_color("font_disabled_color", "Button", Color("6b625a"))
+		t.set_color(fc, "Button", INK)
+	t.set_color("font_disabled_color", "Button", Color("8a8178"))
 	t.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
 	return t

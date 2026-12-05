@@ -4,6 +4,7 @@ extends Node3D
 const B = preload("res://scripts/build.gd")
 
 var bg_color := Color("3a302a")
+var place_name := "Kamar kos · sempit, tapi rumah sendiri"
 var cam_size := 8.0
 
 

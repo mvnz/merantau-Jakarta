@@ -114,6 +114,36 @@ func _process(delta: float) -> void:
 	cam.global_position = cam.global_position.lerp(target, minf(1.0, delta * 6.0))
 
 	_update_nearby()
+	_update_bubble()
+
+
+func _update_bubble() -> void:
+	var best: Node3D = null
+	var best_d := 6.0
+	for n in get_tree().get_nodes_in_group("interactable"):
+		var n3 := n as Node3D
+		if n3 == null or not n3.has_meta("npc_name"):
+			continue
+		var d := n3.global_position.distance_to(player.global_position)
+		if d < best_d:
+			best = n3
+			best_d = d
+	if best == null or cam.is_position_behind(best.global_position):
+		ui.hide_bubble()
+		return
+	var pos := cam.unproject_position(best.global_position + Vector3(0, 2.5, 0))
+	ui.show_bubble(pos, String(best.get_meta("npc_name")), _greet(String(best.get_meta("interact"))))
+
+
+func _greet(id: String) -> String:
+	match id:
+		"npc_bu_tini":
+			return "Makasih udah bayar kos, Mas." if GameState.flags.get("kos_lunas", false) else "Mas, kos bulan ini jangan lupa ya."
+		"pangkalan_ojol":
+			return "Lagi rame orderan nih. Mau narik?"
+		"warteg":
+			return "Mampir, Mas! Sayur asemnya masih anget."
+	return "Halo!"
 
 
 func _update_nearby() -> void:
@@ -163,6 +193,9 @@ func go_to(area_id: String, spawn_name: String) -> void:
 		area_bg = bg
 	var cs: Variant = area.get("cam_size")
 	cam.size = float(cs) if cs != null else 11.0
+	var place: Variant = area.get("place_name")
+	if place is String:
+		ui.caption(place)
 	var spawn := area.get_node_or_null(spawn_name) as Node3D
 	var pos := spawn.global_position if spawn else Vector3.ZERO
 	player.stop()
@@ -222,7 +255,12 @@ func apply_effects(fx: Dictionary) -> void:
 		GameState.flags[String(fx["flag"])] = true
 		GameState.stats_changed.emit()
 	if fx.has("toast"):
-		ui.toast(String(fx["toast"]))
+		ui.notify(String(fx["toast"]), "ok")
+	if fx.has("meal"):
+		GameState.day_stats["meals"] = int(GameState.day_stats["meals"]) + 1
+		GameState.stats_changed.emit()
+	if fx.has("xp"):
+		GameState.add_xp(int(fx["xp"]))
 	if fx.has("time"):
 		GameState.advance_time(float(fx["time"]))
 	if fx.get("end_day", false):
@@ -262,6 +300,8 @@ func _on_ride_finished(result: Dictionary) -> void:
 func _finish_ride(result: Dictionary) -> void:
 	go_to("gang", "SpawnPangkalan")
 	if result.get("cancelled", false):
+		GameState.day_stats["cancels"] = int(GameState.day_stats["cancels"]) + 1
+		ui.notify("Orderan dibatalkan", "warn")
 		show_dialog_dict({
 			"name": "Bang Jali", "color": "2f7d6b",
 			"text": "Lho, kok dibatalin? Penumpang kecewa, rating kamu turun dikit.",
@@ -269,6 +309,9 @@ func _finish_ride(result: Dictionary) -> void:
 		})
 		return
 	var stars := int(result["stars"])
+	GameState.add_rating(stars)
+	GameState.add_xp(stars * 10)
+	ui.notify("Orderan ke %s selesai · bintang %d" % [result["dest"], stars], "ok")
 	var pay := int(result["fare"]) + int(result["tip"])
 	var text := "Sampai di %s dalam %d detik! %s kasih rating %d dari 5." % [result["dest"], int(result["seconds"]), result["passenger"], stars]
 	if int(result["tip"]) > 0:

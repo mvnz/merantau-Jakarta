@@ -131,6 +131,7 @@ static func npc(parent: Node, pos: Vector3, model_path: String, color: Color, np
 			anim.play(idle)
 	label(body, npc_name, Vector3(0, 2.2, 0), 40)
 	_set_interact(body, interact, pos + Vector3(sin(face_y), 0, cos(face_y)) * 1.3, "Ngobrol: " + npc_name)
+	body.set_meta("npc_name", npc_name)
 	parent.add_child(body)
 	return body
 

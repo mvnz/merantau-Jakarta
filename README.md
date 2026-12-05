@@ -53,4 +53,4 @@ Edit `data/dialogs.json`. Efek yang didukung di `effects`:
 
 Buka folder ini di Godot 4.5, lalu tekan F5. Klik mouse dianggap sebagai ketukan.
 
-Aset 3D: [Kenney](https://kenney.nl) (CC0). Ikon: [Tabler Icons](https://tabler.io/icons) (MIT).
+Aset 3D: [Kenney](https://kenney.nl) (CC0). Ikon: [Tabler Icons](https://tabler.io/icons) (MIT). Font: [Barlow](https://fonts.google.com/specimen/Barlow) (OFL).
