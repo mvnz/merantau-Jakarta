@@ -7,8 +7,11 @@ signal choice_chosen(choice: Dictionary)
 signal sleep_pressed
 signal action_pressed
 signal warteg_paid(result: Dictionary)
+signal shop_buy(id: String)
+signal hp_game_finished(game_id: String, score: int)
 
 const JoystickScript = preload("res://scripts/joystick.gd")
+const HpGamesScript = preload("res://scripts/hp_games.gd")
 const ICON_DIR := "res://assets/icons/"
 
 # Palet HUD (kertas krem + papan navy)
@@ -136,6 +139,13 @@ var wt_cat := "nasi"
 var wt_plate := {}
 var wt_soldout: Array = []
 
+# Toko & game HP
+var shop_layer: Control
+var shop_grid: GridContainer
+var shop_side: VBoxContainer
+var shop_money: Label
+var hp_game: Control
+
 var _icons := {}
 
 
@@ -154,6 +164,7 @@ func _ready() -> void:
 	_build_phone()
 	_build_dialog()
 	_build_warteg()
+	_build_shop()
 	_build_rekap()
 	GameState.stats_changed.connect(refresh)
 	GameState.time_changed.connect(_refresh_time)
@@ -170,7 +181,8 @@ func _font(path: String) -> Font:
 
 
 func is_blocking() -> bool:
-	return phone_layer.visible or dialog.visible or rekap.visible or warteg_layer.visible
+	return phone_layer.visible or dialog.visible or rekap.visible or warteg_layer.visible \
+		or shop_layer.visible or is_instance_valid(hp_game)
 
 
 func _process(_delta: float) -> void:
@@ -456,6 +468,8 @@ func refresh() -> void:
 	else:
 		mission_label.text = "Jaga energi dan mental sampai malam"
 	_refresh_tasks()
+	if shop_layer and shop_layer.visible:
+		refresh_shop()
 
 
 func _reputation(avg: float) -> String:
@@ -482,6 +496,10 @@ func _refresh_tasks() -> void:
 		["tools-kitchen-2", Color("c2781e"), "Makan", "%d / 2 kali" % meals, GREEN if meals >= 2 else BLUE, "Hari ini"],
 		["motorbike", Color("16a34a"), "Narik ojol", "%d / 3 orderan" % orders, GREEN if orders >= 3 else BLUE, "Target harian"],
 	]
+	if not GameState.room_issues.is_empty():
+		var first: Dictionary = GameState.issues_info.get(GameState.room_issues[0], {})
+		var extra := "" if GameState.room_issues.size() == 1 else " +%d" % (GameState.room_issues.size() - 1)
+		tasks.insert(0, ["tools", Color("1d4ed8"), "Perbaiki kamar", String(first.get("name", "Rusak")) + extra, RED, "Toko Pak Haji"])
 	var open := 0
 	for t in tasks:
 		if t[4] != GREEN:
@@ -700,6 +718,7 @@ func open_app(page: String) -> void:
 		"Loker": _page_loker()
 		"Peta": _page_peta()
 		"Chat": _page_chat()
+		"Belanja": _page_belanja()
 		_: _page_soon(page)
 
 
@@ -867,6 +886,25 @@ func _page_chat() -> void:
 		["Grup Anak Rantau", "Ada yang mau nebeng ke Blok M besok?", P_BLUE]]
 	for c in chats:
 		_notif(phone_page, "user", c[2], c[0], c[1])
+
+
+func _page_belanja() -> void:
+	_page_header("Belanja")
+	_notif(phone_page, "building-store", Color("1d4ed8"), "Toko Pak Haji", "Lampu, saklar, lem bocor, obat nyamuk, kipas. Gedung biru di ujung kiri gang.")
+	_section(phone_page, "Isi tas", "")
+	var any := false
+	for id in GameState.inventory:
+		if int(GameState.inventory[id]) > 0:
+			any = true
+			var it := GameState.shop_item(String(id))
+			_notif(phone_page, String(it.get("icon", "basket")), Color("1d4ed8"), String(it.get("name", id)), "Jumlah: %d" % int(GameState.inventory[id]))
+	if not any:
+		_label(phone_page, "Tas masih kosong.", 15, P_SUB)
+	if not GameState.room_issues.is_empty():
+		_section(phone_page, "Masalah di kamar", "")
+		for id in GameState.room_issues:
+			var info: Dictionary = GameState.issues_info.get(id, {})
+			_notif(phone_page, String(info.get("icon", "tools")), Color("dc2626"), String(info.get("name", id)), String(info.get("desc", "")))
 
 
 func _page_soon(title: String) -> void:
@@ -1798,6 +1836,225 @@ func _wt_pay() -> void:
 
 func _wt_cancel() -> void:
 	warteg_layer.visible = false
+
+
+# ---------- Toko perlengkapan kamar ----------
+
+func _build_shop() -> void:
+	shop_layer = Control.new()
+	root.add_child(shop_layer)
+	shop_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shop_layer.visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.08, 0.09, 0.13, 0.7)
+	shop_layer.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	shop_layer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var board := PanelContainer.new()
+	var bsb := _paper_sb(14, 20)
+	bsb.shadow_size = 14
+	board.add_theme_stylebox_override("panel", bsb)
+	center.add_child(board)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	board.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	v.add_child(head)
+	var logo := PanelContainer.new()
+	logo.add_theme_stylebox_override("panel", _sb(Color("1d4ed8"), 12, 10, 3, Color("1e3a8a")))
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(logo)
+	_icon_rect(logo, "building-store", 34, Color.WHITE)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	head.add_child(hv)
+	_label(hv, "TOKO PAK HAJI", 30, INK, true, true)
+	_label(hv, "Perlengkapan kamar, listrik, dan bangunan. Ketuk barang buat beli.", 16, INK_SUB)
+	_spacer(head)
+	var money_card := PanelContainer.new()
+	money_card.add_theme_stylebox_override("panel", _navy_sb(10, 10))
+	money_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(money_card)
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 0)
+	money_card.add_child(mv)
+	_label(mv, "SALDO KAMU", 13, Color("aab0c4"), true, true)
+	shop_money = _label(mv, "Rp 0", 26, YELLOW, true, true)
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 18)
+	v.add_child(body)
+	shop_grid = GridContainer.new()
+	shop_grid.columns = 4
+	shop_grid.add_theme_constant_override("h_separation", 10)
+	shop_grid.add_theme_constant_override("v_separation", 10)
+	body.add_child(shop_grid)
+	var side := PanelContainer.new()
+	side.add_theme_stylebox_override("panel", _sb(Color("fffdf8"), 10, 16, 2, PAPER_EDGE))
+	side.custom_minimum_size = Vector2(360, 0)
+	body.add_child(side)
+	shop_side = VBoxContainer.new()
+	shop_side.add_theme_constant_override("separation", 6)
+	side.add_child(shop_side)
+	var done := Button.new()
+	done.text = "Selesai belanja"
+	done.custom_minimum_size = Vector2(240, 52)
+	done.size_flags_horizontal = Control.SIZE_SHRINK_END
+	done.add_theme_font_override("font", heavy_font)
+	done.add_theme_font_size_override("font_size", 20)
+	done.add_theme_stylebox_override("normal", _sb(YELLOW, 10, 10, 2, Color("c79a1e"), true))
+	done.add_theme_stylebox_override("hover", _sb(YELLOW.lightened(0.1), 10, 10, 2, Color("c79a1e"), true))
+	done.add_theme_stylebox_override("pressed", _sb(YELLOW.darkened(0.12), 10, 10, 2, Color("c79a1e")))
+	done.pressed.connect(close_shop)
+	v.add_child(done)
+
+
+func open_shop() -> void:
+	phone_layer.visible = false
+	hide_bubble()
+	shop_layer.visible = true
+	refresh_shop()
+
+
+func close_shop() -> void:
+	shop_layer.visible = false
+
+
+func refresh_shop() -> void:
+	if not shop_layer.visible:
+		return
+	shop_money.text = GameState.format_rp(GameState.money)
+	var needed := {}
+	for id in GameState.room_issues:
+		needed[String(GameState.issues_info.get(id, {}).get("item", ""))] = true
+	for c in shop_grid.get_children():
+		(c as Control).visible = false
+		c.queue_free()
+	for it in GameState.shop_items:
+		var id := String(it["id"])
+		var price := int(it["price"])
+		var is_decor: bool = it.get("decor", false)
+		var owned_decor: bool = is_decor and GameState.decor.get(id, false)
+		var have := int(GameState.inventory.get(id, 0))
+		var need: bool = needed.has(id) and have == 0
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(170, 168)
+		b.disabled = owned_decor or GameState.money < price
+		var border := RED if need else (GOLD if have > 0 else Color("e2d6bd"))
+		b.add_theme_stylebox_override("normal", _sb(Color("ffffff"), 12, 8, 3 if need or have > 0 else 2, border))
+		b.add_theme_stylebox_override("hover", _sb(Color("fffaf0"), 12, 8, 3, GOLD))
+		b.add_theme_stylebox_override("pressed", _sb(Color("fff1d6"), 12, 8, 3, GOLD))
+		b.add_theme_stylebox_override("disabled", _sb(Color("f1ece2"), 12, 8, 2, Color("d8cfbd")))
+		b.pressed.connect(_on_shop_item.bind(id))
+		shop_grid.add_child(b)
+		var cv := VBoxContainer.new()
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.alignment = BoxContainer.ALIGNMENT_CENTER
+		cv.add_theme_constant_override("separation", 2)
+		b.add_child(cv)
+		cv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var ic := CenterContainer.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(ic)
+		var circle := PanelContainer.new()
+		circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		circle.add_theme_stylebox_override("panel", _sb(Color("dbeafe"), 24, 8))
+		ic.add_child(circle)
+		_icon_rect(circle, String(it["icon"]), 30, Color("1d4ed8"))
+		var n := _label(cv, String(it["name"]), 16, INK, true, true)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var pl := _label(cv, "Sudah dipasang" if owned_decor else GameState.format_rp(price), 15, INK_SUB if owned_decor else Color("1f6f3a"), true)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var dl := _label(cv, String(it["desc"]), 12, RED if need else INK_SUB, need)
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.custom_minimum_size.x = 150
+		if have > 0:
+			var badge := PanelContainer.new()
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.add_theme_stylebox_override("panel", _sb(YELLOW, 13, 0, 2, Color("c79a1e")))
+			badge.custom_minimum_size = Vector2(28, 28)
+			badge.position = Vector2(136, 6)
+			b.add_child(badge)
+			var bl := _label(badge, "%d" % have, 15, INK, true, true)
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		elif need:
+			var tag := PanelContainer.new()
+			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tag.add_theme_stylebox_override("panel", _sb(RED, 6, 4))
+			tag.position = Vector2(8, 8)
+			b.add_child(tag)
+			_label(tag, "DIBUTUHKAN", 11, Color.WHITE, true, true)
+	# Panel kanan: masalah kamar + isi tas
+	for c in shop_side.get_children():
+		shop_side.remove_child(c)
+		c.queue_free()
+	var t1 := HBoxContainer.new()
+	shop_side.add_child(t1)
+	_icon_rect(t1, "tools", 22, INK)
+	_label(t1, " MASALAH DI KAMAR", 18, INK, true, true)
+	if GameState.room_issues.is_empty():
+		_label(shop_side, "Kamar aman, gak ada yang rusak.", 15, GREEN, true)
+	for id in GameState.room_issues:
+		var info: Dictionary = GameState.issues_info.get(id, {})
+		var item := GameState.shop_item(String(info.get("item", "")))
+		var ok := int(GameState.inventory.get(String(info.get("item", "")), 0)) > 0
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		shop_side.add_child(row)
+		_icon_rect(row, String(info.get("icon", "tools")), 22, RED)
+		var rv := VBoxContainer.new()
+		rv.add_theme_constant_override("separation", 0)
+		rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(rv)
+		_label(rv, String(info.get("name", id)), 16, INK, true, true)
+		_label(rv, "Butuh: %s" % item.get("name", "?"), 13, INK_SUB)
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", _sb(GREEN if ok else Color("e5dccb"), 6, 4))
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(chip)
+		_label(chip, "Siap pasang" if ok else "Belum punya", 12, Color.WHITE if ok else INK_SUB, true)
+	_dashes(shop_side)
+	var t2 := HBoxContainer.new()
+	shop_side.add_child(t2)
+	_icon_rect(t2, "backpack", 22, INK)
+	_label(t2, " TAS KAMU", 18, INK, true, true)
+	var any := false
+	for id in GameState.inventory:
+		var q := int(GameState.inventory[id])
+		if q <= 0:
+			continue
+		any = true
+		var r := HBoxContainer.new()
+		shop_side.add_child(r)
+		_label(r, String(GameState.shop_item(String(id)).get("name", id)), 15, INK)
+		_spacer(r)
+		_label(r, "×%d" % q, 15, INK, true)
+	if not any:
+		_label(shop_side, "Masih kosong.", 15, INK_SUB)
+	var tip := _label(shop_side, "Barang dipasang di kamar: dekati titik masalahnya, lalu tekan Aksi.", 13, INK_SUB)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip.custom_minimum_size.x = 320
+
+
+func _on_shop_item(id: String) -> void:
+	shop_buy.emit(id)
+
+
+# ---------- Game HP ----------
+
+func open_hp_games() -> void:
+	if is_instance_valid(hp_game):
+		return
+	phone_layer.visible = false
+	hide_bubble()
+	hp_game = HpGamesScript.new()
+	root.add_child(hp_game)
+	hp_game.finished.connect(func(id: String, sc: int) -> void: hp_game_finished.emit(id, sc))
 
 
 # ---------- Bantuan ----------

@@ -35,10 +35,23 @@ var rating_sum: int = 0
 var rating_count: int = 0
 var day_stats := {"orders": 0, "cancels": 0, "perfect": 0, "stars": 0, "xp": 0, "meals": 0}
 
+# Kamar: masalah, barang di tas, dan barang dekorasi
+var issues_info: Dictionary = {}
+var shop_items: Array = []
+var room_issues: Array = []
+var inventory := {}
+var decor := {}
+var highscores := {}
+var wake_notes: PackedStringArray = []
+
 const LEVEL_TITLES := ["Pendatang Baru", "Anak Kos", "Pejuang Recehan", "Driver Andalan", "Warga Jakarta", "Juragan Rantau", "Legenda Ibukota"]
 
 
 func _ready() -> void:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/kamar.json"))
+	if data is Dictionary:
+		issues_info = data.get("issues", {})
+		shop_items = data.get("shop", [])
 	_snapshot()
 
 
@@ -82,8 +95,27 @@ func end_day_now() -> void:
 func sleep() -> void:
 	day += 1
 	minutes = DAY_START
-	energy = minf(100.0, energy + 60.0)
-	mental = minf(100.0, mental + 5.0)
+	# Kualitas tidur dipengaruhi kondisi kamar
+	wake_notes = PackedStringArray()
+	var e_gain := 60.0
+	var m_gain := 5.0
+	if "nyamuk" in room_issues:
+		e_gain -= 20.0
+		wake_notes.append("digigit nyamuk semalaman")
+	if "panas" in room_issues:
+		e_gain -= 15.0
+		wake_notes.append("kegerahan")
+	if "bocor" in room_issues:
+		m_gain -= 4.0
+		wake_notes.append("kebangun gara-gara tetesan air")
+	if "lampu_mati" in room_issues or "saklar_rusak" in room_issues:
+		m_gain -= 3.0
+	if decor.get("bantal", false):
+		e_gain += 10.0
+	if decor.get("poster", false):
+		m_gain += 3.0
+	energy = clampf(energy + e_gain, 0.0, 100.0)
+	mental = clampf(mental + m_gain, 0.0, 100.0)
 	day_log.clear()
 	for k in day_stats:
 		day_stats[k] = 0
@@ -165,3 +197,42 @@ func mood() -> Array:
 	if energy > 60.0 and mental > 55.0:
 		return ["SEMANGAT", Color("3f9a4a")]
 	return ["BIASA", Color("5b7fa8")]
+
+
+## Pagi hari: kadang muncul masalah baru di kamar. Hari ke-2 pasti lampu mati.
+func roll_room_issue() -> String:
+	var pool: Array = []
+	for id in issues_info:
+		if not id in room_issues:
+			pool.append(id)
+	if pool.is_empty():
+		return ""
+	var pick := ""
+	if day == 2 and "lampu_mati" in pool:
+		pick = "lampu_mati"
+	elif randf() < 0.5:
+		pick = String(pool[randi() % pool.size()])
+	if pick != "":
+		room_issues.append(pick)
+		stats_changed.emit()
+	return pick
+
+
+func shop_item(id: String) -> Dictionary:
+	for it in shop_items:
+		if String(it["id"]) == id:
+			return it
+	return {}
+
+
+func buy(id: String) -> bool:
+	var it := shop_item(id)
+	if it.is_empty() or money < int(it["price"]):
+		return false
+	add_money(-int(it["price"]), "Belanja toko")
+	if it.get("decor", false):
+		decor[id] = true
+	else:
+		inventory[id] = int(inventory.get(id, 0)) + 1
+	stats_changed.emit()
+	return true

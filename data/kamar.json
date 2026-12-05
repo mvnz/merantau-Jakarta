@@ -1,0 +1,20 @@
+{
+  "issues": {
+    "lampu_mati": { "name": "Lampu mati", "desc": "Kamar gelap, susah ngapa-ngapain.", "item": "lampu_led", "prompt": "Ganti lampu", "icon": "bulb-off", "fixed": "Lampu baru terpasang, kamar terang lagi!" },
+    "saklar_rusak": { "name": "Saklar rusak", "desc": "Lampu kedip-kedip, bikin pusing.", "item": "saklar", "prompt": "Ganti saklar", "icon": "toggle-left", "fixed": "Saklar baru, lampu gak kedip lagi." },
+    "bocor": { "name": "Atap bocor", "desc": "Air netes ke lantai, kamar lembap.", "item": "lem_bocor", "prompt": "Tambal atap bocor", "icon": "droplet", "fixed": "Atap ditambal, gak netes lagi." },
+    "nyamuk": { "name": "Banyak nyamuk", "desc": "Tidur gak nyenyak, badan bentol-bentol.", "item": "obat_nyamuk", "prompt": "Pasang obat nyamuk", "icon": "bug", "fixed": "Nyamuk kabur semua. Aman!" },
+    "colokan_rusak": { "name": "Colokan rusak", "desc": "HP gak bisa dicas, gak bisa main game.", "item": "stop_kontak", "prompt": "Ganti stop kontak", "icon": "plug-off", "fixed": "Stop kontak baru, HP bisa dicas." },
+    "panas": { "name": "Kamar panas", "desc": "Gerah banget, tidur jadi kurang nyenyak.", "item": "kipas", "prompt": "Pasang kipas angin", "icon": "flame", "fixed": "Kipas nyala, adem!" }
+  },
+  "shop": [
+    { "id": "lampu_led", "name": "Lampu LED 12W", "price": 25000, "icon": "bulb", "desc": "Buat lampu mati" },
+    { "id": "saklar", "name": "Saklar lampu", "price": 15000, "icon": "toggle-left", "desc": "Buat saklar rusak" },
+    { "id": "lem_bocor", "name": "Lem anti bocor", "price": 35000, "icon": "droplet", "desc": "Buat atap bocor" },
+    { "id": "obat_nyamuk", "name": "Obat nyamuk bakar", "price": 8000, "icon": "bug", "desc": "Buat usir nyamuk" },
+    { "id": "stop_kontak", "name": "Stop kontak", "price": 20000, "icon": "plug", "desc": "Buat colokan rusak" },
+    { "id": "kipas", "name": "Kipas angin", "price": 120000, "icon": "propeller", "desc": "Buat kamar panas" },
+    { "id": "bantal", "name": "Bantal empuk", "price": 40000, "icon": "pillow", "desc": "Tidur lebih nyaman (energi +10 tiap pagi)", "decor": true },
+    { "id": "poster", "name": "Poster dinding", "price": 30000, "icon": "photo", "desc": "Kamar lebih hidup (mental +3 tiap pagi)", "decor": true }
+  ]
+}

@@ -90,6 +90,8 @@ func _ready() -> void:
 	ui.sleep_pressed.connect(_on_sleep)
 	ui.action_pressed.connect(_on_action)
 	ui.warteg_paid.connect(_on_warteg_paid)
+	ui.shop_buy.connect(_on_shop_buy)
+	ui.hp_game_finished.connect(_on_hp_game_finished)
 	GameState.day_ended.connect(_on_day_ended)
 
 	# Layar hitam buat transisi tidur/bangun
@@ -162,6 +164,8 @@ func _greet(id: String) -> String:
 			return "Lagi rame orderan nih. Mau narik?"
 		"warteg":
 			return "Mampir, Mas! Sayur asemnya masih anget."
+		"toko":
+			return "Cari apa, Mas? Lampu, saklar, lem bocor, ada semua."
 	return "Halo!"
 
 
@@ -241,10 +245,16 @@ func interact(id: String) -> void:
 			go_to("gang", "SpawnPintuKos")
 		"warteg":
 			_open_warteg()
+		"toko":
+			ui.open_shop()
+		"game_hp":
+			_open_hp_games()
 		"npc_bu_tini":
 			open_dialog("bu_tini_santai" if GameState.flags.get("kos_lunas", false) else "bu_tini_tagih")
 		_:
-			if dialogs.has(id):
+			if id.begins_with("issue:"):
+				_try_fix(id.trim_prefix("issue:"))
+			elif dialogs.has(id):
 				open_dialog(id)
 
 
@@ -315,6 +325,61 @@ func _on_warteg_paid(r: Dictionary) -> void:
 	var note := String(r["note"])
 	fx["toast"] = "Kenyang! " + (note if note != "" else "Makasih, Mbak.")
 	apply_effects(fx)
+
+
+# ---------- Toko, perbaikan kamar, dan game HP ----------
+
+func _on_shop_buy(id: String) -> void:
+	var it := GameState.shop_item(id)
+	if GameState.buy(id):
+		ui.notify("Beli %s · %s" % [it.get("name", id), GameState.format_rp(int(it.get("price", 0)))], "ok")
+		if it.get("decor", false):
+			GameState.change("mental", 3)
+			var area := world.get_child(0)
+			if area.name == "kamar":
+				go_to("kamar", "SpawnKasur")
+	else:
+		ui.notify("Duitnya kurang buat %s." % it.get("name", id), "warn")
+	ui.refresh_shop()
+
+
+func _try_fix(issue: String) -> void:
+	var info: Dictionary = GameState.issues_info.get(issue, {})
+	var item_id := String(info.get("item", ""))
+	var item := GameState.shop_item(item_id)
+	if int(GameState.inventory.get(item_id, 0)) <= 0:
+		show_dialog_dict({
+			"name": "Kamu", "color": "2b5fa8",
+			"text": "%s. Butuh %s, harganya %s di Toko Pak Haji (gedung biru di ujung kiri gang)." % [
+				info.get("desc", "Ada yang rusak"), item.get("name", "barang"), GameState.format_rp(int(item.get("price", 0)))],
+			"choices": [{"text": "Oke, nanti beli", "effects": {}}],
+		})
+		return
+	GameState.inventory[item_id] = int(GameState.inventory[item_id]) - 1
+	GameState.room_issues.erase(issue)
+	if issue == "panas":
+		GameState.decor["kipas"] = true
+	var area := world.get_child(0)
+	if area.has_method("refresh_issues"):
+		area.call("refresh_issues")
+	apply_effects({"mental": 4, "time": 15, "xp": 15, "toast": String(info.get("fixed", "Beres!"))})
+
+
+func _open_hp_games() -> void:
+	if "colokan_rusak" in GameState.room_issues:
+		show_dialog_dict({"name": "HP kamu", "color": "1d2433",
+			"text": "Baterai tinggal 2%, colokan di kamar rusak jadi gak bisa ngecas. Ganti stop kontak dulu.",
+			"choices": [{"text": "Yah...", "effects": {"mental": -1}}]})
+		return
+	ui.open_hp_games()
+
+
+func _on_hp_game_finished(game_id: String, score: int) -> void:
+	var gain := clampi(score / 3, 2, 10)
+	if game_id == "kartu":
+		gain = clampi(score / 8, 2, 10)
+	apply_effects({"mental": gain, "energy": -2, "time": 20, "xp": 5})
+	ui.notify("Main game seru! Mental +%d" % gain, "ok")
 
 
 # ---------- Ojol ----------
@@ -499,6 +564,7 @@ func _wake_sequence() -> void:
 	ui.visible = false
 	await _fade_to(1.0, 0.4)
 	GameState.sleep()
+	var new_issue := GameState.roll_room_issue()
 	go_to("kamar", "SpawnKasur")
 	ui.visible = false
 	var blanket := _lie_in_bed()
@@ -514,7 +580,14 @@ func _wake_sequence() -> void:
 	await tw.finished
 	cutscene = false
 	ui.visible = true
-	ui.toast("%s pagi. Hari baru, rezeki baru." % GameState.day_name())
+	var morning := "%s pagi. Hari baru, rezeki baru." % GameState.day_name()
+	if GameState.wake_notes.size() > 0:
+		morning = "%s pagi. Tidur kurang nyenyak: %s." % [GameState.day_name(), ", ".join(GameState.wake_notes)]
+	ui.toast(morning)
+	if new_issue != "":
+		var info: Dictionary = GameState.issues_info.get(new_issue, {})
+		var item := GameState.shop_item(String(info.get("item", "")))
+		ui.notify("Waduh! %s. Beli %s di Toko Pak Haji." % [info.get("name", "Ada yang rusak"), item.get("name", "barangnya")], "warn")
 
 
 ## "Rebahan sebentar": animasi singkat tanpa ganti hari.
@@ -541,10 +614,15 @@ func _nap_sequence() -> void:
 func _update_light() -> void:
 	var h := GameState.minutes / 60.0
 	var dark := clampf((h - 17.0) / 3.0, 0.0, 1.0)
-	sun.light_energy = lerpf(1.0, 0.25, dark)
+	var f := 1.0
+	if world.get_child_count() > 0:
+		var lf: Variant = world.get_child(0).get("light_factor")
+		if lf != null:
+			f = float(lf)
+	sun.light_energy = lerpf(1.0, 0.25, dark) * f
 	sun.light_color = Color(1, 1, 1).lerp(Color("ffb070"), clampf((h - 16.0) / 2.0, 0.0, 1.0) * (1.0 - dark * 0.5))
 	env.background_color = area_bg.lerp(Color("1f2236"), dark * 0.85)
-	env.ambient_light_energy = lerpf(0.55, 0.3, dark)
+	env.ambient_light_energy = lerpf(0.55, 0.3, dark) * f
 
 
 func _load_dialogs() -> void:
@@ -619,6 +697,42 @@ func _smoke_test() -> void:
 	assert(world.get_child(0).name == "gang")
 	interact("pintu_kos")
 	await get_tree().process_frame
+	# Toko & perbaikan kamar
+	GameState.room_issues = ["lampu_mati", "colokan_rusak"]
+	(world.get_child(0) as Node).call("refresh_issues")
+	interact("game_hp")
+	assert(ui.dialog.visible)
+	ui._on_choice(last_dialog["choices"][0])
+	interact("issue:lampu_mati")
+	assert(ui.dialog.visible)
+	ui._on_choice(last_dialog["choices"][0])
+	GameState.money += 200000
+	interact("pintu_kamar")
+	await get_tree().process_frame
+	interact("toko")
+	assert(ui.shop_layer.visible)
+	ui._on_shop_item("lampu_led")
+	ui._on_shop_item("stop_kontak")
+	ui._on_shop_item("poster")
+	assert(int(GameState.inventory.get("lampu_led", 0)) == 1 and GameState.decor.get("poster", false))
+	ui.close_shop()
+	interact("pintu_kos")
+	await get_tree().process_frame
+	interact("issue:lampu_mati")
+	interact("issue:colokan_rusak")
+	assert(GameState.room_issues.is_empty())
+	# Game HP: main ketiganya sampai selesai
+	interact("game_hp")
+	assert(is_instance_valid(ui.hp_game))
+	for g in ["gorengan", "kartu", "ojol"]:
+		ui.hp_game.call("start_game", g)
+		await _wait(20)
+		ui.hp_game.set("time_left", 0.0)
+		await _wait(3)
+		assert(String(ui.hp_game.get("mode")) == "result")
+	ui.hp_game.call("_on_back")
+	await _wait(2)
+	assert(not is_instance_valid(ui.hp_game))
 	interact("kasur")
 	ui._on_choice(dialogs["kasur"]["choices"][1])
 	await _wait_until(func() -> bool: return not cutscene, 600)
@@ -670,6 +784,29 @@ func _screenshots() -> void:
 	world.get_child(0).call("debug_arrive")
 	await _wait(10)
 	ui._on_choice(last_dialog["choices"][1])
+	GameState.money += 300000
+	GameState.room_issues = ["lampu_mati", "bocor", "nyamuk"]
+	interact("toko")
+	await _wait(10)
+	_shot(dir, "7_toko")
+	ui.close_shop()
+	GameState.room_issues = ["bocor", "nyamuk", "saklar_rusak"]
+	go_to("kamar", "SpawnKasur")
+	player.global_position = Vector3(1.0, 0.05, 1.2)
+	await _wait(30)
+	_shot(dir, "8_kamar_masalah")
+	GameState.room_issues = []
+	ui.open_hp_games()
+	await _wait(10)
+	_shot(dir, "9_game_hub")
+	for g in ["gorengan", "kartu", "ojol"]:
+		ui.hp_game.call("start_game", g)
+		await _wait(45)
+		_shot(dir, "10_game_" + g)
+	ui.hp_game.call("show_hub")
+	ui.hp_game.call("_on_back")
+	await _wait(5)
+	go_to("gang", "SpawnStart")
 	GameState.end_day_now()
 	await _wait_until(func() -> bool: return cutscene and fade.color.a < 0.05 and cam.size < 6.5, 600)
 	_shot(dir, "6_tidur")

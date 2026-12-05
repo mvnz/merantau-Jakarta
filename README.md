@@ -11,11 +11,14 @@ https://github.com/mvnz/merantau-jakarta/releases/download/latest/merantau-jakar
 
 Buka link itu dari HP Android, lalu izinkan "Install dari sumber tidak dikenal".
 
-## Cara main (versi 0.3)
+## Cara main (versi 0.4)
 
 - **Joystick** di kiri bawah untuk jalan (di komputer: tombol panah).
 - Dekati bangunan atau orang sampai muncul **tombol aksi oranye** di kanan bawah (mis. "Masuk kos", "Ngobrol: Bu Tini", "Keluar kamar"), lalu ketuk.
 - **Warteg:** dapat budget dan target energi acak, pilih nasi, lauk, sayur, minum dari etalase. Menu lengkap dan pas budget dapat bonus mental.
+- **Toko Pak Haji** (gedung biru di ujung kiri gang): jual lampu, saklar, lem anti bocor, obat nyamuk, stop kontak, kipas, bantal, poster.
+- **Masalah kamar:** tiap pagi kadang muncul masalah (lampu mati, saklar rusak, atap bocor, nyamuk, colokan rusak, kamar panas). Beli barangnya, dekati titik masalah di kamar, tekan Aksi. Kalau dibiarkan, tidur jadi kurang nyenyak.
+- **Game HP** (di meja kamar): Tangkap Gorengan, Kartu Kembar, Ojol Ngebut. Main bikin mental naik.
 - **Ojol:** ngobrol sama Bang Jali → ambil 1 orderan → bawa motor (kamera belakang ala game balap) ke tiang hijau. Kontrol: ◀ ▶ belok, GAS, REM (di komputer: tombol panah). Rating turun kalau lama atau nabrak.
 - **Tombol HP biru** membuka HP: saldo, aplikasi (Ojol, KRL, Loker, Bank, Status, Peta), chat, dan profil.
 - Di kamar kos, dekati **kasur** untuk tidur. Jam 23:00 hari otomatis selesai.

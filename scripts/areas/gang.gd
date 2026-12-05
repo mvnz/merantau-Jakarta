@@ -32,8 +32,14 @@ func _ready() -> void:
 	B.label(self, "WARTEG BAHARI", Vector3(5, 3.7, -4.2), 48, Color("fff6da"))
 
 	# Rumah-rumah tetangga
-	B.box(self, Vector3(6, 3.5, 5), Vector3(-18, 1.75, -6), Color("d9c7a3"))
+	# Toko Pak Haji (perlengkapan kamar)
+	B.box(self, Vector3(6, 3.5, 5), Vector3(-18, 1.75, -6), Color("d9c7a3"), true, "toko", Vector3(-17, 0, -2.9), "Belanja di toko")
 	B.box(self, Vector3(6.4, 0.4, 5.4), Vector3(-18, 3.7, -6), Color("8a5a3b"), false)
+	B.box(self, Vector3(6.4, 0.25, 1.4), Vector3(-18, 2.9, -3.2), Color("1d4ed8"), false)
+	B.box(self, Vector3(4.0, 1.6, 0.1), Vector3(-18, 1.3, -3.45), Color("cfe3ea"), false)
+	B.box(self, Vector3(1.0, 0.5, 0.6), Vector3(-19.6, 0.25, -3.0), Color("e0b23a"), false)
+	B.box(self, Vector3(0.8, 0.8, 0.6), Vector3(-16.5, 0.4, -3.0), Color("7a4a35"), false)
+	B.label(self, "TOKO PAK HAJI", Vector3(-18, 3.6, -3.2), 48, Color("dbeafe"))
 	B.box(self, Vector3(5, 3.0, 5), Vector3(15, 1.5, -6), Color("b7cfd9"))
 	B.box(self, Vector3(5.4, 0.4, 5.4), Vector3(15, 3.2, -6), Color("5f6f7a"), false)
 	B.box(self, Vector3(6, 3.0, 4), Vector3(-12, 1.5, 12), Color("e3d5b8"))
@@ -50,6 +56,7 @@ func _ready() -> void:
 	# NPC
 	B.npc(self, Vector3(-5.5, 0, -2.5), "res://assets/characters/bu_tini.glb", Color("9c3d6b"), "Bu Tini", "npc_bu_tini", 0.0)
 	B.npc(self, Vector3(10.6, 0, 9.4), "res://assets/characters/bang_jali.glb", Color("2f7d6b"), "Bang Jali", "pangkalan_ojol", PI)
+	B.npc(self, Vector3(-20.0, 0, -2.6), "res://assets/characters/pak_haji.glb", Color("f4f4f4"), "Pak Haji", "toko", 0.0)
 	B.npc(self, Vector3(3.2, 0, -3.6), "res://assets/characters/mbak_warteg.glb", Color("d9824b"), "Mbak Warteg", "warteg", 0.0)
 
 	# Pohon
