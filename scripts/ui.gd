@@ -617,6 +617,7 @@ func _build_phone() -> void:
 	phone_scroll = ScrollContainer.new()
 	phone_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	phone_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	phone_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	v.add_child(phone_scroll)
 	phone_page = VBoxContainer.new()
 	phone_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1214,12 +1215,18 @@ func _build_receipt() -> void:
 	var sc := CenterContainer.new()
 	sc.custom_minimum_size.y = 70
 	v.add_child(sc)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(220, 70)
+	sc.add_child(holder)
 	var stamp := PanelContainer.new()
 	stamp.add_theme_stylebox_override("panel", _sb(Color(0, 0, 0, 0), 8, 8, 4, vcol))
+	holder.add_child(stamp)
+	_label(stamp, "UNTUNG" if net > 0 else ("RUGI" if net < 0 else "IMPAS"), 34, vcol, true, true)
+	var ssz := stamp.get_combined_minimum_size()
+	stamp.size = ssz
+	stamp.position = (holder.custom_minimum_size - ssz) / 2.0
+	stamp.pivot_offset = ssz / 2.0
 	stamp.rotation = -0.14
-	sc.add_child(stamp)
-	var sl := _label(stamp, "UNTUNG" if net > 0 else ("RUGI" if net < 0 else "IMPAS"), 34, vcol, true, true)
-	sl.add_theme_constant_override("line_spacing", 0)
 	# Barcode
 	var bc := CenterContainer.new()
 	v.add_child(bc)
