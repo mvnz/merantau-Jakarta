@@ -32,6 +32,9 @@ var nearby: Node = null
 var riding := false
 var current_order: Dictionary = {}
 var last_dialog: Dictionary = {}
+var cutscene := false
+var fade: ColorRect
+const BED_POS := Vector3(-3.2, 0.8, -0.6)   # posisi badan saat rebahan di kasur kamar
 
 
 func _ready() -> void:
@@ -89,6 +92,16 @@ func _ready() -> void:
 	ui.warteg_paid.connect(_on_warteg_paid)
 	GameState.day_ended.connect(_on_day_ended)
 
+	# Layar hitam buat transisi tidur/bangun
+	var fl := CanvasLayer.new()
+	fl.layer = 30
+	add_child(fl)
+	fade = ColorRect.new()
+	fade.color = Color(0.03, 0.03, 0.06, 0.0)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fl.add_child(fade)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	go_to("gang", "SpawnStart")
 	ui.toast("Hari pertama di Jakarta. Semangat!")
 
@@ -99,6 +112,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if cutscene:
+		GameState.paused = true
+		return
 	_update_light()
 	if riding:
 		GameState.paused = false
@@ -268,6 +284,8 @@ func apply_effects(fx: Dictionary) -> void:
 		GameState.add_xp(int(fx["xp"]))
 	if fx.has("time"):
 		GameState.advance_time(float(fx["time"]))
+	if fx.get("nap", false):
+		_nap_sequence()
 	if fx.get("end_day", false):
 		GameState.end_day_now()
 	match String(fx.get("action", "")):
@@ -358,16 +376,165 @@ func _finish_ride(result: Dictionary) -> void:
 
 
 func _on_day_ended() -> void:
-	if riding:
-		go_to("gang", "SpawnPangkalan")
-	player.stop()
-	ui.show_rekap()
+	_sleep_sequence()
 
 
 func _on_sleep() -> void:
+	_wake_sequence()
+
+
+# ---------- Animasi tidur & bangun ----------
+
+func _fade_to(alpha: float, secs: float) -> void:
+	fade.mouse_filter = Control.MOUSE_FILTER_STOP
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", alpha, secs)
+	await tw.finished
+	if alpha <= 0.01:
+		fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _pause_secs(secs: float) -> void:
+	await get_tree().create_timer(secs).timeout
+
+
+## Taruh pemain rebahan di kasur (badan diputar, ditutup selimut).
+func _lie_in_bed() -> Node3D:
+	player.stop()
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	player.global_position = BED_POS
+	player.visual.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
+	var blanket := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.9, 0.3, 2.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("e8b04a")
+	bm.material = mat
+	blanket.mesh = bm
+	blanket.position = Vector3(-3.2, 1.0, -0.85)
+	world.get_child(0).add_child(blanket)
+	marker.visible = false
+	return blanket
+
+
+func _get_up(blanket: Node3D) -> void:
+	if is_instance_valid(blanket):
+		blanket.queue_free()
+	var spawn := world.get_child(0).get_node_or_null("SpawnKasur") as Node3D
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(player.visual, "rotation:x", 0.0, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if spawn:
+		tw.tween_property(player, "global_position", spawn.global_position + Vector3(0, 0.05, 0), 0.6)
+	await tw.finished
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## Huruf "Z" yang melayang naik dari kepala, terus berulang.
+func _spawn_zzz() -> Node3D:
+	var holder := Node3D.new()
+	holder.position = BED_POS + Vector3(0.0, 0.6, -1.7)
+	world.get_child(0).add_child(holder)
+	for i in 3:
+		var z := Label3D.new()
+		z.text = "Z"
+		z.font_size = 72 - i * 14
+		z.outline_size = 12
+		z.modulate = Color("dbeafe")
+		z.outline_modulate = Color("1e3a8a")
+		z.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		z.pixel_size = 0.01
+		z.no_depth_test = true
+		holder.add_child(z)
+		var tw := z.create_tween().set_loops()
+		tw.tween_interval(i * 0.6)
+		tw.tween_callback(_reset_z.bind(z))
+		tw.tween_property(z, "position", Vector3(0.5, 1.6, 0.0), 1.8).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(z, "modulate:a", 0.0, 1.8).set_ease(Tween.EASE_IN)
+		tw.tween_interval(maxf(0.0, 1.2 - i * 0.6))
+	return holder
+
+
+func _reset_z(z: Label3D) -> void:
+	z.position = Vector3.ZERO
+	z.modulate.a = 1.0
+
+
+func _sleep_sequence() -> void:
+	if cutscene:
+		return
+	cutscene = true
+	ui.visible = false
+	var in_kamar := not riding and world.get_child_count() > 0 and world.get_child(0).name == "kamar"
+	if not in_kamar:
+		# Kemalaman di luar: layar gelap, langsung pulang ke kamar
+		await _fade_to(1.0, 0.6)
+		if riding:
+			_set_riding(false)
+		go_to("kamar", "SpawnKasur")
+		ui.visible = false
+	var blanket := _lie_in_bed()
+	var zzz := _spawn_zzz()
+	cam.global_position = BED_POS + CAM_OFFSET
+	# Lampu kamar meredup, kamera mendekat
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(cam, "size", 4.8, 2.5).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(sun, "light_energy", 0.12, 2.0)
+	tw.tween_property(sun, "light_color", Color("8ea2ff"), 2.0)
+	tw.tween_property(env, "ambient_light_energy", 0.18, 2.0)
+	tw.tween_property(env, "background_color", Color("0f1222"), 2.0)
+	if fade.color.a > 0.5:
+		_fade_to(0.0, 0.6)
+	await _pause_secs(3.2)
+	await _fade_to(1.0, 0.9)
+	zzz.queue_free()
+	blanket.queue_free()
+	ui.visible = true
+	ui.show_rekap()
+	await _fade_to(0.0, 0.4)
+	cutscene = false
+
+
+func _wake_sequence() -> void:
+	cutscene = true
+	ui.visible = false
+	await _fade_to(1.0, 0.4)
 	GameState.sleep()
 	go_to("kamar", "SpawnKasur")
+	ui.visible = false
+	var blanket := _lie_in_bed()
+	cam.size = 5.0
+	cam.global_position = BED_POS + CAM_OFFSET
+	_update_light()
+	sun.light_color = Color("ffe2b0")
+	await _fade_to(0.0, 0.8)
+	await _pause_secs(0.7)
+	await _get_up(blanket)
+	var tw := create_tween()
+	tw.tween_property(cam, "size", 8.0, 0.8).set_trans(Tween.TRANS_SINE)
+	await tw.finished
+	cutscene = false
+	ui.visible = true
 	ui.toast("%s pagi. Hari baru, rezeki baru." % GameState.day_name())
+
+
+## "Rebahan sebentar": animasi singkat tanpa ganti hari.
+func _nap_sequence() -> void:
+	if cutscene or world.get_child(0).name != "kamar":
+		return
+	cutscene = true
+	ui.visible = false
+	var blanket := _lie_in_bed()
+	var zzz := _spawn_zzz()
+	var tw := create_tween()
+	tw.tween_property(cam, "size", 5.5, 0.8).set_trans(Tween.TRANS_SINE)
+	await _pause_secs(2.2)
+	zzz.queue_free()
+	await _get_up(blanket)
+	var tw2 := create_tween()
+	tw2.tween_property(cam, "size", 8.0, 0.6)
+	await tw2.finished
+	cutscene = false
+	ui.visible = true
 
 
 ## Cahaya ikut jam: terang siang, oranye sore, gelap malam.
@@ -453,11 +620,18 @@ func _smoke_test() -> void:
 	interact("pintu_kos")
 	await get_tree().process_frame
 	interact("kasur")
+	ui._on_choice(dialogs["kasur"]["choices"][1])
+	await _wait_until(func() -> bool: return not cutscene, 600)
+	assert(player.process_mode == Node.PROCESS_MODE_INHERIT)
+	interact("kasur")
 	ui._on_choice(dialogs["kasur"]["choices"][0])
-	await get_tree().process_frame
+	await _wait(5)
+	assert(cutscene and is_equal_approx(player.visual.rotation.x, -PI / 2.0))
+	await _wait_until(func() -> bool: return ui.rekap.visible and not cutscene, 900)
 	assert(ui.rekap.visible)
 	ui._on_sleep()
-	await get_tree().process_frame
+	await _wait_until(func() -> bool: return not cutscene, 600)
+	assert(not cutscene and ui.visible and absf(player.visual.rotation.x) < 0.01)
 	print("SMOKE OK day=%d money=%d" % [GameState.day, GameState.money])
 	get_tree().quit()
 
@@ -497,9 +671,20 @@ func _screenshots() -> void:
 	await _wait(10)
 	ui._on_choice(last_dialog["choices"][1])
 	GameState.end_day_now()
+	await _wait_until(func() -> bool: return cutscene and fade.color.a < 0.05 and cam.size < 5.5, 600)
+	await _wait(30)
+	_shot(dir, "6_tidur")
+	await _wait_until(func() -> bool: return ui.rekap.visible and not cutscene, 900)
 	await _wait(10)
 	_shot(dir, "5_rekap")
 	get_tree().quit()
+
+
+func _wait_until(cond: Callable, max_frames: int) -> void:
+	for i in max_frames:
+		if cond.call():
+			return
+		await get_tree().process_frame
 
 
 func _wait(frames: int) -> void:

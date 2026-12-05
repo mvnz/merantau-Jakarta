@@ -124,7 +124,8 @@
         "text": "Rebahan sebentar",
         "effects": {
           "energy": 10,
-          "time": 60
+          "time": 60,
+          "nap": true
         }
       },
       {
