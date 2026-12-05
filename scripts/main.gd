@@ -86,6 +86,7 @@ func _ready() -> void:
 	ui.choice_chosen.connect(_on_choice)
 	ui.sleep_pressed.connect(_on_sleep)
 	ui.action_pressed.connect(_on_action)
+	ui.warteg_paid.connect(_on_warteg_paid)
 	GameState.day_ended.connect(_on_day_ended)
 
 	go_to("gang", "SpawnStart")
@@ -222,6 +223,8 @@ func interact(id: String) -> void:
 			go_to("kamar", "SpawnPintu")
 		"pintu_kamar":
 			go_to("gang", "SpawnPintuKos")
+		"warteg":
+			_open_warteg()
 		"npc_bu_tini":
 			open_dialog("bu_tini_santai" if GameState.flags.get("kos_lunas", false) else "bu_tini_tagih")
 		_:
@@ -272,6 +275,28 @@ func apply_effects(fx: Dictionary) -> void:
 			_offer_order()
 		"start_ride":
 			call_deferred("go_to", "jalan", "")
+
+
+# ---------- Warteg ----------
+
+func _open_warteg() -> void:
+	if GameState.money < 3000:
+		show_dialog_dict({"name": "Mbak Warteg", "color": "d9824b",
+			"text": "Duitnya kurang, Mas? Ya udah, minum air putih dulu sini, gratis.",
+			"choices": [{"text": "Makasih, Mbak", "effects": {"mental": 2, "relasi": 1}}]})
+		return
+	var budget := mini(GameState.money, randi_range(15, 30) * 1000)
+	ui.open_warteg(budget, randi_range(20, 30))
+
+
+func _on_warteg_paid(r: Dictionary) -> void:
+	var fx := {"energy": int(r["energy"]), "mental": int(r["mental"]), "time": 25, "meal": 1, "xp": 10 if r["perfect"] else 3}
+	if int(r["total"]) > 0:
+		fx["money"] = -int(r["total"])
+		fx["money_label"] = "Makan warteg"
+	var note := String(r["note"])
+	fx["toast"] = "Kenyang! " + (note if note != "" else "Makasih, Mbak.")
+	apply_effects(fx)
 
 
 # ---------- Ojol ----------
@@ -375,7 +400,15 @@ func _smoke_test() -> void:
 	ui._on_choice(dialogs["bu_tini_santai"]["choices"][1])
 	ui._on_choice(dialogs["bu_tini_info"]["choices"][0])
 	interact("warteg")
-	ui._on_choice(dialogs["warteg"]["choices"][1])
+	assert(ui.warteg_layer.visible)
+	ui._wt_add("nasi")
+	ui._wt_add("telur_balado")
+	ui._wt_add("sayur_asem")
+	ui._wt_show_cat("minum")
+	ui._wt_remove("sayur_asem")
+	ui._wt_add("sayur_asem")
+	ui._wt_pay()
+	assert(not ui.warteg_layer.visible and int(GameState.day_stats["meals"]) == 1)
 	# Mini-game ojol: terima order, sampai tujuan, terima bayaran
 	interact("pangkalan_ojol")
 	ui._on_choice(dialogs["pangkalan_ojol"]["choices"][0])
@@ -443,8 +476,14 @@ func _screenshots() -> void:
 	await _wait(10)
 	_shot(dir, "2_dialog")
 	ui._on_choice(dialogs["bu_tini_tagih"]["choices"][0])
-	interact("warteg")
-	ui._on_choice(dialogs["warteg"]["choices"][0])
+	ui.open_warteg(25000, 25)
+	ui._wt_add("nasi")
+	ui._wt_add("ayam")
+	ui._wt_add("sayur_asem")
+	ui._wt_show_cat("lauk")
+	await _wait(10)
+	_shot(dir, "3b_warteg")
+	ui._wt_pay()
 	ui.toggle_phone()
 	await _wait(10)
 	_shot(dir, "3_hp")

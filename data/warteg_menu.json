@@ -1,0 +1,29 @@
+{
+  "categories": [
+    { "id": "nasi", "name": "Nasi", "color": "c9a227" },
+    { "id": "lauk", "name": "Lauk", "color": "c2412d" },
+    { "id": "sayur", "name": "Sayur", "color": "3f9a4a" },
+    { "id": "minum", "name": "Minum", "color": "2b7fc2" }
+  ],
+  "items": [
+    { "id": "nasi", "cat": "nasi", "name": "Nasi putih", "price": 5000, "energy": 10, "mental": 0, "icon": "bowl", "max": 2 },
+    { "id": "nasi_half", "cat": "nasi", "name": "Nasi setengah", "price": 3000, "energy": 6, "mental": 0, "icon": "bowl", "max": 1 },
+    { "id": "telur_balado", "cat": "lauk", "name": "Telur balado", "price": 5000, "energy": 8, "mental": 1, "icon": "egg", "max": 2 },
+    { "id": "telur_dadar", "cat": "lauk", "name": "Telur dadar", "price": 4000, "energy": 7, "mental": 0, "icon": "egg-fried", "max": 2 },
+    { "id": "ayam", "cat": "lauk", "name": "Ayam goreng", "price": 12000, "energy": 14, "mental": 4, "icon": "meat", "max": 2 },
+    { "id": "tongkol", "cat": "lauk", "name": "Ikan tongkol", "price": 8000, "energy": 10, "mental": 2, "icon": "fish", "max": 2 },
+    { "id": "rendang", "cat": "lauk", "name": "Rendang", "price": 15000, "energy": 16, "mental": 6, "icon": "grill", "max": 1 },
+    { "id": "tempe", "cat": "lauk", "name": "Tempe orek", "price": 3000, "energy": 5, "mental": 0, "icon": "cookie", "max": 2 },
+    { "id": "tahu", "cat": "lauk", "name": "Tahu bacem", "price": 3000, "energy": 4, "mental": 1, "icon": "cookie", "max": 2 },
+    { "id": "perkedel", "cat": "lauk", "name": "Perkedel", "price": 3000, "energy": 4, "mental": 1, "icon": "mushroom", "max": 2 },
+    { "id": "sayur_asem", "cat": "sayur", "name": "Sayur asem", "price": 3000, "energy": 3, "mental": 2, "icon": "soup", "max": 1 },
+    { "id": "lodeh", "cat": "sayur", "name": "Sayur lodeh", "price": 4000, "energy": 4, "mental": 2, "icon": "soup", "max": 1 },
+    { "id": "kangkung", "cat": "sayur", "name": "Tumis kangkung", "price": 4000, "energy": 3, "mental": 2, "icon": "leaf", "max": 1 },
+    { "id": "terong", "cat": "sayur", "name": "Terong balado", "price": 4000, "energy": 3, "mental": 2, "icon": "pepper", "max": 1 },
+    { "id": "es_teh", "cat": "minum", "name": "Es teh manis", "price": 4000, "energy": 2, "mental": 3, "icon": "cup", "max": 1 },
+    { "id": "teh_tawar", "cat": "minum", "name": "Teh tawar", "price": 2000, "energy": 0, "mental": 1, "icon": "cup", "max": 1 },
+    { "id": "air", "cat": "minum", "name": "Air putih", "price": 0, "energy": 0, "mental": 0, "icon": "glass-full", "max": 1 },
+    { "id": "es_jeruk", "cat": "minum", "name": "Es jeruk", "price": 6000, "energy": 2, "mental": 4, "icon": "lemon", "max": 1 },
+    { "id": "kerupuk", "cat": "minum", "name": "Kerupuk", "price": 1000, "energy": 1, "mental": 1, "icon": "cookie", "max": 2 }
+  ]
+}

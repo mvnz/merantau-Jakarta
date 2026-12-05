@@ -6,6 +6,7 @@ extends CanvasLayer
 signal choice_chosen(choice: Dictionary)
 signal sleep_pressed
 signal action_pressed
+signal warteg_paid(result: Dictionary)
 
 const JoystickScript = preload("res://scripts/joystick.gd")
 const ICON_DIR := "res://assets/icons/"
@@ -115,6 +116,26 @@ var rekap: ColorRect
 var receipt_box: VBoxContainer
 var summary_box: VBoxContainer
 
+# Warteg
+var warteg_layer: Control
+var wt_menu: Dictionary = {}
+var wt_tabs := {}
+var wt_grid: GridContainer
+var wt_plate_box: VBoxContainer
+var wt_total_label: Label
+var wt_left_label: Label
+var wt_gain_label: Label
+var wt_checks: VBoxContainer
+var wt_comment: Label
+var wt_pay_button: Button
+var wt_budget_label: Label
+var wt_goal_label: Label
+var wt_budget := 20000
+var wt_goal := 25
+var wt_cat := "nasi"
+var wt_plate := {}
+var wt_soldout: Array = []
+
 var _icons := {}
 
 
@@ -132,6 +153,7 @@ func _ready() -> void:
 	_build_bubble()
 	_build_phone()
 	_build_dialog()
+	_build_warteg()
 	_build_rekap()
 	GameState.stats_changed.connect(refresh)
 	GameState.time_changed.connect(_refresh_time)
@@ -148,7 +170,7 @@ func _font(path: String) -> Font:
 
 
 func is_blocking() -> bool:
-	return phone_layer.visible or dialog.visible or rekap.visible
+	return phone_layer.visible or dialog.visible or rekap.visible or warteg_layer.visible
 
 
 func _process(_delta: float) -> void:
@@ -1395,6 +1417,387 @@ func _dashes(parent: Node) -> void:
 func _on_sleep() -> void:
 	rekap.visible = false
 	sleep_pressed.emit()
+
+
+# ---------- Mini-game warteg ----------
+
+func _build_warteg() -> void:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/warteg_menu.json"))
+	if data is Dictionary:
+		wt_menu = data
+	warteg_layer = Control.new()
+	root.add_child(warteg_layer)
+	warteg_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	warteg_layer.visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.08, 0.09, 0.13, 0.7)
+	warteg_layer.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	warteg_layer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var board := PanelContainer.new()
+	var bsb := _paper_sb(14, 20)
+	bsb.shadow_size = 14
+	board.add_theme_stylebox_override("panel", bsb)
+	center.add_child(board)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	board.add_child(v)
+
+	# Kepala: nama warung + budget + target
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	v.add_child(head)
+	var logo := PanelContainer.new()
+	logo.add_theme_stylebox_override("panel", _sb(RED, 12, 10, 3, RED.darkened(0.3)))
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(logo)
+	_icon_rect(logo, "chef-hat", 34, Color.WHITE)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	head.add_child(hv)
+	_label(hv, "WARTEG BAHARI", 30, INK, true, true)
+	_label(hv, "Pilih nasi, lauk, dan sayur. Jangan sampai lewat budget!", 16, INK_SUB)
+	_spacer(head)
+	var goal_card := PanelContainer.new()
+	goal_card.add_theme_stylebox_override("panel", _sb(PAPER_DARK, 10, 10, 2, PAPER_EDGE))
+	goal_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(goal_card)
+	var gv := VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 0)
+	goal_card.add_child(gv)
+	_label(gv, "TARGET ENERGI", 13, INK_SUB, true, true)
+	wt_goal_label = _label(gv, "+25", 26, Color("c06a1c"), true, true)
+	var budget_card := PanelContainer.new()
+	budget_card.add_theme_stylebox_override("panel", _navy_sb(10, 10))
+	budget_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(budget_card)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 0)
+	budget_card.add_child(bv)
+	_label(bv, "BUDGET MAKAN", 13, Color("aab0c4"), true, true)
+	wt_budget_label = _label(bv, "Rp 0", 26, YELLOW, true, true)
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 18)
+	v.add_child(body)
+
+	# Etalase
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	body.add_child(left)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	left.add_child(tabs)
+	for cat in wt_menu.get("categories", []):
+		var tb := Button.new()
+		tb.text = String(cat["name"])
+		tb.custom_minimum_size = Vector2(120, 44)
+		tb.add_theme_font_override("font", heavy_font)
+		tb.add_theme_font_size_override("font_size", 18)
+		tb.pressed.connect(_wt_show_cat.bind(String(cat["id"])))
+		tabs.add_child(tb)
+		wt_tabs[cat["id"]] = tb
+	var glass := PanelContainer.new()
+	glass.add_theme_stylebox_override("panel", _sb(Color("e9f2f2"), 12, 12, 3, Color("9fb8b8")))
+	glass.custom_minimum_size = Vector2(668, 300)
+	left.add_child(glass)
+	wt_grid = GridContainer.new()
+	wt_grid.columns = 4
+	wt_grid.add_theme_constant_override("h_separation", 10)
+	wt_grid.add_theme_constant_override("v_separation", 10)
+	glass.add_child(wt_grid)
+	var hint := _label(left, "Ketuk makanan buat ambil. Ketuk − di piring buat balikin.", 14, INK_SUB)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	# Piring / struk
+	var plate := PanelContainer.new()
+	plate.add_theme_stylebox_override("panel", _sb(Color("fffdf8"), 10, 16, 2, PAPER_EDGE))
+	plate.custom_minimum_size = Vector2(380, 0)
+	body.add_child(plate)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 6)
+	plate.add_child(pv)
+	var ph := HBoxContainer.new()
+	pv.add_child(ph)
+	_icon_rect(ph, "receipt", 22, INK)
+	_label(ph, " PIRING KAMU", 18, INK, true, true)
+	wt_plate_box = VBoxContainer.new()
+	wt_plate_box.add_theme_constant_override("separation", 4)
+	wt_plate_box.custom_minimum_size.y = 110
+	wt_plate_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pv.add_child(wt_plate_box)
+	_dashes(pv)
+	wt_total_label = _wt_sum_row(pv, "Total", 20, true)
+	wt_left_label = _wt_sum_row(pv, "Sisa budget", 16, false)
+	wt_gain_label = _wt_sum_row(pv, "Didapat", 16, false)
+	_dashes(pv)
+	wt_checks = VBoxContainer.new()
+	wt_checks.add_theme_constant_override("separation", 2)
+	pv.add_child(wt_checks)
+	wt_comment = _label(pv, "", 15, Color("8a4b1c"), true)
+	wt_comment.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	wt_comment.custom_minimum_size = Vector2(340, 40)
+	var br := HBoxContainer.new()
+	br.add_theme_constant_override("separation", 10)
+	pv.add_child(br)
+	var cancel := Button.new()
+	cancel.text = "Gak jadi"
+	cancel.custom_minimum_size = Vector2(120, 52)
+	cancel.add_theme_font_override("font", bold_font)
+	cancel.pressed.connect(_wt_cancel)
+	br.add_child(cancel)
+	wt_pay_button = Button.new()
+	wt_pay_button.text = "Bayar"
+	wt_pay_button.custom_minimum_size = Vector2(0, 52)
+	wt_pay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wt_pay_button.add_theme_font_override("font", heavy_font)
+	wt_pay_button.add_theme_font_size_override("font_size", 22)
+	wt_pay_button.add_theme_stylebox_override("normal", _sb(YELLOW, 10, 10, 2, Color("c79a1e"), true))
+	wt_pay_button.add_theme_stylebox_override("hover", _sb(YELLOW.lightened(0.1), 10, 10, 2, Color("c79a1e"), true))
+	wt_pay_button.add_theme_stylebox_override("pressed", _sb(YELLOW.darkened(0.12), 10, 10, 2, Color("c79a1e")))
+	wt_pay_button.pressed.connect(_wt_pay)
+	br.add_child(wt_pay_button)
+
+
+func _wt_sum_row(parent: Node, title: String, px: int, heavy: bool) -> Label:
+	var h := HBoxContainer.new()
+	parent.add_child(h)
+	_label(h, title, px, INK, heavy, heavy)
+	_spacer(h)
+	return _label(h, "", px, INK, true, heavy)
+
+
+## Buka warteg dengan budget dan target energi tertentu.
+func open_warteg(budget: int, goal: int) -> void:
+	phone_layer.visible = false
+	hide_bubble()
+	wt_budget = budget
+	wt_goal = goal
+	wt_plate = {}
+	wt_soldout = []
+	var items: Array = wt_menu.get("items", [])
+	for i in 2:
+		var it: Dictionary = items[randi() % items.size()]
+		if String(it["cat"]) != "nasi" and int(it["price"]) > 0:
+			wt_soldout.append(String(it["id"]))
+	wt_budget_label.text = GameState.format_rp(budget)
+	wt_goal_label.text = "+%d" % goal
+	warteg_layer.visible = true
+	_wt_show_cat("nasi")
+	_wt_refresh()
+
+
+func _wt_item(id: String) -> Dictionary:
+	for it in wt_menu.get("items", []):
+		if String(it["id"]) == id:
+			return it
+	return {}
+
+
+func _wt_show_cat(cat: String) -> void:
+	wt_cat = cat
+	for key in wt_tabs:
+		var tb: Button = wt_tabs[key]
+		var on: bool = key == cat
+		tb.add_theme_stylebox_override("normal", _sb(NAVY if on else Color("fffaf0"), 10, 8, 2, NAVY_EDGE if on else PAPER_EDGE))
+		tb.add_theme_stylebox_override("hover", _sb(NAVY if on else Color("fff1d6"), 10, 8, 2, NAVY_EDGE if on else GOLD))
+		_colorize(tb, Color.WHITE if on else INK)
+	_wt_build_grid()
+
+
+func _wt_build_grid() -> void:
+	for c in wt_grid.get_children():
+		(c as Control).visible = false
+		c.queue_free()
+	var cat_color := INK
+	for cat in wt_menu.get("categories", []):
+		if String(cat["id"]) == wt_cat:
+			cat_color = Color(String(cat["color"]))
+	for it in wt_menu.get("items", []):
+		if String(it["cat"]) != wt_cat:
+			continue
+		var id := String(it["id"])
+		var sold := id in wt_soldout
+		var qty := int(wt_plate.get(id, 0))
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(156, 136)
+		b.disabled = sold
+		var bg := Color("ffffff") if not sold else Color("e5e0d6")
+		b.add_theme_stylebox_override("normal", _sb(bg, 12, 8, 3 if qty > 0 else 2, GOLD if qty > 0 else Color("cfd9d9")))
+		b.add_theme_stylebox_override("hover", _sb(Color("fffaf0"), 12, 8, 3, GOLD))
+		b.add_theme_stylebox_override("pressed", _sb(Color("fff1d6"), 12, 8, 3, GOLD))
+		b.add_theme_stylebox_override("disabled", _sb(bg, 12, 8, 2, Color("cfc8ba")))
+		b.pressed.connect(_wt_add.bind(id))
+		wt_grid.add_child(b)
+		var v := VBoxContainer.new()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 2)
+		b.add_child(v)
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var ic := CenterContainer.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ic)
+		var circle := PanelContainer.new()
+		circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		circle.add_theme_stylebox_override("panel", _sb(cat_color.lerp(Color.WHITE, 0.82), 24, 8))
+		ic.add_child(circle)
+		_icon_rect(circle, String(it["icon"]), 30, cat_color if not sold else Color("a8a091"))
+		var n := _label(v, String(it["name"]), 16, INK if not sold else INK_SUB, true, true)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var price := int(it["price"])
+		var pl := _label(v, "HABIS" if sold else ("Gratis" if price == 0 else GameState.format_rp(price)), 15, RED if sold else Color("1f6f3a"), true)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var st := PackedStringArray()
+		if int(it["energy"]) > 0:
+			st.append("Energi +%d" % int(it["energy"]))
+		if int(it["mental"]) > 0:
+			st.append("Mental +%d" % int(it["mental"]))
+		var sl := _label(v, " · ".join(st) if st.size() > 0 else "-", 12, INK_SUB)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if qty > 0:
+			var badge := PanelContainer.new()
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.add_theme_stylebox_override("panel", _sb(YELLOW, 13, 0, 2, Color("c79a1e")))
+			badge.custom_minimum_size = Vector2(28, 28)
+			badge.position = Vector2(122, 6)
+			b.add_child(badge)
+			var bl := _label(badge, "%d" % qty, 15, INK, true, true)
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+func _wt_add(id: String) -> void:
+	var it := _wt_item(id)
+	if it.is_empty() or id in wt_soldout:
+		return
+	var qty := int(wt_plate.get(id, 0))
+	if qty >= int(it.get("max", 1)):
+		wt_comment.text = "Mbak Warteg: \"%s-nya maksimal %d ya, Mas.\"" % [it["name"], int(it.get("max", 1))]
+		return
+	wt_plate[id] = qty + 1
+	_wt_build_grid()
+	_wt_refresh()
+
+
+func _wt_remove(id: String) -> void:
+	var qty := int(wt_plate.get(id, 0)) - 1
+	if qty <= 0:
+		wt_plate.erase(id)
+	else:
+		wt_plate[id] = qty
+	_wt_build_grid()
+	_wt_refresh()
+
+
+## Hitung isi piring: [total, energi, mental, ada_nasi, ada_lauk, ada_sayur]
+func _wt_totals() -> Array:
+	var total := 0
+	var energy := 0
+	var mental := 0
+	var cats := {}
+	for id in wt_plate:
+		var it := _wt_item(String(id))
+		var q := int(wt_plate[id])
+		total += int(it["price"]) * q
+		energy += int(it["energy"]) * q
+		mental += int(it["mental"]) * q
+		cats[String(it["cat"])] = true
+	return [total, energy, mental, cats.has("nasi"), cats.has("lauk"), cats.has("sayur")]
+
+
+func _wt_refresh() -> void:
+	for c in wt_plate_box.get_children():
+		(c as Control).visible = false
+		c.queue_free()
+	if wt_plate.is_empty():
+		_label(wt_plate_box, "Piring masih kosong.", 15, INK_SUB)
+	for id in wt_plate:
+		var it := _wt_item(String(id))
+		var q := int(wt_plate[id])
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		wt_plate_box.add_child(h)
+		var minus := _icon_button(h, "minus", 30, RED, Color("fbe3df"))
+		minus.pressed.connect(_wt_remove.bind(String(id)))
+		var nl := _label(h, "%s ×%d" % [it["name"], q] if q > 1 else String(it["name"]), 16, INK)
+		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_spacer(h)
+		var pl := _label(h, GameState.format_rp(int(it["price"]) * q), 16, INK, true)
+		pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var t := _wt_totals()
+	var total: int = t[0]
+	var left := wt_budget - total
+	wt_total_label.text = GameState.format_rp(total)
+	wt_total_label.add_theme_color_override("font_color", RED if left < 0 else INK)
+	wt_left_label.text = ("-" if left < 0 else "") + GameState.format_rp(absi(left))
+	wt_left_label.add_theme_color_override("font_color", RED if left < 0 else GREEN)
+	wt_gain_label.text = "Energi +%d · Mental +%d" % [t[1], t[2]]
+	# Ceklis target
+	for c in wt_checks.get_children():
+		wt_checks.remove_child(c)
+		c.queue_free()
+	_wt_check("Ada nasi", t[3])
+	_wt_check("Ada lauk", t[4])
+	_wt_check("Energi minimal +%d" % wt_goal, int(t[1]) >= wt_goal)
+	_wt_check("Tidak lewat budget", left >= 0 and total > 0)
+	# Komentar Mbak Warteg
+	var msg := "Mau makan apa, Mas? Silakan pilih."
+	if not wt_plate.is_empty():
+		if left < 0:
+			msg = "Waduh, lewat %s dari budget, Mas." % GameState.format_rp(-left)
+		elif not t[3]:
+			msg = "Nggak pakai nasi, Mas? Nanti cepet laper lho."
+		elif wt_plate.has("rendang"):
+			msg = "Rendangnya baru mateng tadi pagi, enak banget!"
+		elif t[3] and t[4] and t[5] and int(t[1]) >= wt_goal:
+			msg = "Pas! Nasi, lauk, sayur lengkap. Sehat dompet, sehat badan."
+		elif not t[4]:
+			msg = "Lauknya apa, Mas? Telur balado masih anget."
+		else:
+			msg = "Mau tambah es teh atau kerupuk, Mas?"
+	wt_comment.text = "Mbak Warteg: \"%s\"" % msg
+	var can_pay := total > 0 or wt_plate.size() > 0
+	wt_pay_button.disabled = not can_pay or left < 0 or total > GameState.money
+
+
+func _wt_check(text: String, ok: bool) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	wt_checks.add_child(h)
+	_icon_rect(h, "square-check" if ok else "square", 18, GREEN if ok else Color("b8ad98"))
+	_label(h, text, 14, INK if ok else INK_SUB, ok)
+
+
+func _wt_pay() -> void:
+	var t := _wt_totals()
+	var total: int = t[0]
+	if wt_budget - total < 0 or total > GameState.money:
+		return
+	var bonus := 0
+	var notes := PackedStringArray()
+	if t[3] and t[4] and t[5]:
+		bonus += 3
+		notes.append("menu lengkap")
+	if int(t[1]) >= wt_goal and wt_budget - total >= 0:
+		bonus += 3
+		notes.append("kenyang sesuai target")
+	if wt_budget - total >= 5000:
+		notes.append("hemat %s" % GameState.format_rp(wt_budget - total))
+	warteg_layer.visible = false
+	warteg_paid.emit({
+		"total": total,
+		"energy": int(t[1]),
+		"mental": int(t[2]) + bonus,
+		"perfect": t[3] and t[4] and int(t[1]) >= wt_goal,
+		"note": ", ".join(notes),
+	})
+
+
+func _wt_cancel() -> void:
+	warteg_layer.visible = false
 
 
 # ---------- Bantuan ----------

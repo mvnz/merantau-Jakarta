@@ -15,6 +15,7 @@ Buka link itu dari HP Android, lalu izinkan "Install dari sumber tidak dikenal".
 
 - **Joystick** di kiri bawah untuk jalan (di komputer: tombol panah).
 - Dekati bangunan atau orang sampai muncul **tombol aksi oranye** di kanan bawah (mis. "Masuk kos", "Ngobrol: Bu Tini", "Keluar kamar"), lalu ketuk.
+- **Warteg:** dapat budget dan target energi acak, pilih nasi, lauk, sayur, minum dari etalase. Menu lengkap dan pas budget dapat bonus mental.
 - **Ojol:** ngobrol sama Bang Jali → ambil 1 orderan → bawa motor (kamera belakang ala game balap) ke tiang hijau. Kontrol: ◀ ▶ belok, GAS, REM (di komputer: tombol panah). Rating turun kalau lama atau nabrak.
 - **Tombol HP biru** membuka HP: saldo, aplikasi (Ojol, KRL, Loker, Bank, Status, Peta), chat, dan profil.
 - Di kamar kos, dekati **kasur** untuk tidur. Jam 23:00 hari otomatis selesai.
