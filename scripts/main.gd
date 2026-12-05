@@ -93,6 +93,8 @@ func _ready() -> void:
 
 	if "--smoke" in OS.get_cmdline_user_args():
 		_smoke_test()
+	elif "--shots" in OS.get_cmdline_user_args():
+		_screenshots()
 
 
 func _process(delta: float) -> void:
@@ -425,3 +427,48 @@ func _smoke_test() -> void:
 	await get_tree().process_frame
 	print("SMOKE OK day=%d money=%d" % [GameState.day, GameState.money])
 	get_tree().quit()
+
+
+## Ambil screenshot UI buat dicek (dijalankan GitHub Actions pakai layar virtual).
+func _screenshots() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	if dir == "":
+		dir = OS.get_user_data_dir()
+	GameState.minutes = 15 * 60 + 20
+	ui.set_speed(0.0)
+	player.global_position = Vector3(-5.5, 0.05, -0.6)
+	await _wait(40)
+	_shot(dir, "1_hud")
+	interact("npc_bu_tini")
+	await _wait(10)
+	_shot(dir, "2_dialog")
+	ui._on_choice(dialogs["bu_tini_tagih"]["choices"][0])
+	interact("warteg")
+	ui._on_choice(dialogs["warteg"]["choices"][0])
+	ui.toggle_phone()
+	await _wait(10)
+	_shot(dir, "3_hp")
+	ui.toggle_phone()
+	interact("pangkalan_ojol")
+	ui._on_choice(dialogs["pangkalan_ojol"]["choices"][0])
+	ui._on_choice(last_dialog["choices"][0])
+	await _wait(60)
+	_shot(dir, "4_ojol")
+	world.get_child(0).call("debug_arrive")
+	await _wait(10)
+	ui._on_choice(last_dialog["choices"][1])
+	GameState.end_day_now()
+	await _wait(10)
+	_shot(dir, "5_rekap")
+	get_tree().quit()
+
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await get_tree().process_frame
+
+
+func _shot(dir: String, shot_name: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(dir.path_join(shot_name + ".png"))
+	print("shot ", shot_name)

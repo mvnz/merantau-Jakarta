@@ -71,6 +71,21 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Assertion failed" smoke.log; then exit 1; fi
           grep -q "SMOKE OK" smoke.log
 
+      - name: Screenshot UI (layar virtual)
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          SHOT_DIR="$PWD/shots" timeout 180 xvfb-run -a -s "-screen 0 1560x720x24" \
+            "$HOME/godot" --rendering-driver opengl3 --resolution 1560x720 -- --shots 2>&1 | tail -n 20
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/*.png
+          if-no-files-found: ignore
+
       - name: Ekspor APK
         run: |
           mkdir -p build
